@@ -42,3 +42,16 @@ main.minimal-main{background:#101114;display:flex;flex-direction:column}.minimal
 
 /* Autosave: only the two fields; no task-style cancellation or save action. */
 .minimal-reschedule .auto-save-status{display:block;margin:0 0 8px;color:#b9c0cc;font-size:11px}.minimal-event[data-missed] .event-touch{color:#b9c0cc}.minimal-event[data-missed] .event-marker{opacity:.55}.minimal-event[data-missed] .event-text small{font-size:12px}
+
+/* Contextual workout sheet reuses the main navigation dialog and motion. */
+.workout-sheet-heading{padding:4px 8px 8px;text-align:center;min-width:0}
+.workout-sheet-heading h2{font-size:clamp(18px,5vw,22px);font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.workout-sheet-heading p{font-size:13px;color:#b9c0cc;margin-top:4px;font-variant-numeric:tabular-nums}
+.workout-sheet .sheet-grid{gap:12px;padding:12px 0 8px}
+.workout-sheet .sheet-grid[data-count="1"]{grid-template-columns:minmax(0,1fr)}
+.workout-sheet .sheet-grid button{min-height:112px;background:#24272e;border-radius:18px;gap:9px;padding:14px 8px}
+.workout-sheet .sheet-icon{background:transparent;width:44px;height:44px;color:#f5f7fa}
+.workout-sheet .sheet-grid button[data-action="start"],.workout-sheet .sheet-grid button[data-action="complete"]{background:#26394f;color:#a9ccff}
+.workout-sheet .sheet-grid button[data-action="start"] .sheet-icon,.workout-sheet .sheet-grid button[data-action="complete"] .sheet-icon{color:#a9ccff}
+.workout-sheet .sheet-grid button:active{background:#343842}
+@media(max-height:560px){.workout-sheet .sheet-grid button{min-height:80px;padding:8px}.workout-sheet .sheet-icon{height:32px;width:32px}}

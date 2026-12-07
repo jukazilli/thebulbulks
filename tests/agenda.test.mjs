@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {dateKey,dateFromKey,addDays,weekStart,projectDay,timeline,freeState,changeException,occurrenceId,isDateKey,upcomingAgenda,homeAgendaRows,formatDateBR,occurrenceSlot,applyScheduleChange,projectScheduleChanges,canChangeOccurrence} from '../lib/agenda.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {dateKey,dateFromKey,addDays,weekStart,projectDay,timeline,freeState,changeException,occurrenceId,isDateKey,upcomingAgenda,homeAgendaRows,formatDateBR,occurrenceSlot,applyScheduleChange,projectScheduleChanges,canChangeOccurrence,agendaActions,resolveAgendaEntry} from '../lib/agenda.mjs';
 const id='22222222-2222-4222-8222-222222222222',day='2026-12-07',routine={id,kind:'routine',payload:{name:'A',modality:'Musculação',days:[1],time:'12:00',exercises:[]}};
 test('civil dates and week boundaries',()=>{assert.equal(weekStart('2026-12-13'),day);assert.equal(addDays('2026-12-31',1),'2027-01-01');assert.equal(dateKey(dateFromKey(day)),day);assert.equal(isDateKey('2026-02-30'),false)});
 test('exception moves one occurrence, preserving the following week',()=>{const r={...routine,payload:{...routine.payload,scheduleExceptions:changeException(routine.payload,day,'2026-12-08','18:00')}};assert.equal(projectDay([r],day).length,0);assert.equal(projectDay([r],'2026-12-08')[0].key,id+':'+day);assert.equal(projectDay([r],'2026-12-14')[0].time,'12:00')});
@@ -18,3 +18,23 @@ test('Brazilian date display is numeric and independent of browser locale',()=>{
 test('autosave patch preserves unrelated fields and is idempotent',()=>{const p={...routine.payload,name:'Updated elsewhere'},base=occurrenceSlot(p,day),op={originalDate:day,base,desired:{...base,time:'18:00'}};const a=applyScheduleChange(p,op);assert.equal(a.status,'changed');assert.equal(a.payload.name,'Updated elsewhere');assert.equal(applyScheduleChange(a.payload,op).status,'unchanged');assert.equal(applyScheduleChange(a.payload,{...op,desired:{...base,time:'19:00'}}).status,'conflict');assert.equal(projectDay([{...routine,payload:a.payload}],'2026-12-14')[0].time,'12:00')});
 test('queued changes compose without changing confirmed revision',()=>{const base=occurrenceSlot(routine.payload,day),desired={...base,date:'2026-12-08'},a={routineId:id,originalDate:day,base,desired},b={...a,base:desired,desired:{...desired,time:'19:00'}};const [r]=projectScheduleChanges([{...routine,revision:4}],[a,b]);assert.equal(r.revision,4);assert.equal(projectDay([r],'2026-12-08')[0].time,'19:00');assert.equal(projectDay([r],day).length,0);assert.equal(projectScheduleChanges([routine],[{...a,state:'blocked'}])[0],routine)});
 test('unperformed workouts remain available today but expire after the civil day',()=>{const todayRows=timeline([routine],[],null,day,+new Date(2026,11,7,23,59)),past=timeline([routine],[],null,day,+new Date(2026,11,8,0,0));assert.equal(canChangeOccurrence(todayRows[0],day),true);assert.equal(past[0].status,'unrecorded');assert.equal(canChangeOccurrence(past[0],'2026-12-08'),false)});
+
+test('agenda actions allow viewing without starting and respect occurrence status',()=>{
+ const now=+new Date(2026,11,7,10),o=timeline([routine],[],null,day,now)[0];
+ assert.deepEqual(agendaActions(o,day,null),['view','start']);
+ assert.deepEqual(agendaActions(o,day,{id:'active'}),['view']);
+ assert.deepEqual(agendaActions({...o,status:'completed'},day,null),['view']);
+ assert.deepEqual(agendaActions({...o,status:'unrecorded'},'2026-12-08',null),['view']);
+ assert.deepEqual(agendaActions({...o,status:'cancelled'},day,null),['view']);
+ const boxer={...o,item:{...routine,payload:{...routine.payload,modality:'Boxer'}}};
+ assert.deepEqual(agendaActions(boxer,day,null),['view','complete']);
+ assert.deepEqual(agendaActions({...boxer,date:'2026-12-08'},day,null),['view']);
+});
+test('open sheet resolves latest occurrence after move or completion',()=>{
+ const now=+new Date(2026,11,7,10),o=timeline([routine],[],null,day,now)[0];
+ const moved={...routine,payload:{...routine.payload,scheduleExceptions:changeException(routine.payload,day,'2026-12-08','19:00')}};
+ assert.equal(resolveAgendaEntry([moved],[],null,o,now).time,'19:00');
+ const w={id:'w',kind:'workout',payload:{routineId:id,occurrenceKey:o.key,startedAt:now,endedAt:now,exercises:[]}};
+ assert.deepEqual(agendaActions(resolveAgendaEntry([routine],[w],null,o,now),day,null),['view']);
+ assert.equal(resolveAgendaEntry([],[],null,o,now),null);
+});
