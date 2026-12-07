@@ -2,3 +2,33 @@
 .integration-link,.integration-back{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;color:#80b5ff;text-decoration:none;background:#24272e;border-radius:10px;padding:10px 14px;font-weight:500}.integration-link.primary{color:white;background:#2563eb}.integration-back{background:transparent;padding:0;min-width:44px}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}.switch-row input{width:24px;height:24px;min-height:24px;accent-color:#2563eb}.success-text{color:#75d6a5;margin:10px 0}.proposal-ficha{border:1px solid #343842;border-radius:12px;background:#1b1e24;margin:8px 0;padding:12px}.proposal-ficha summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;min-height:44px;list-style:none}.proposal-ficha summary small{display:block}.proposal-ficha summary::-webkit-details-marker{display:none}.proposal-exercise{border-top:1px solid #343842;padding:12px 0}.proposal-exercise>strong{color:#80b5ff}.proposal-exercise .line{margin:4px 0}
 
 .sync-status{border:1px solid #6d5836;background:#252117;padding:8px 12px;border-radius:10px;margin:10px 0}.sync-pending{color:#f3ba64!important}
+
+/* Form controls: consistent sizing in iOS Safari, standalone PWA and Android. */
+form,label,.password,.inline-panel,.set-table,.setrow{min-width:0;max-width:100%}
+label{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+input,select,textarea{box-sizing:border-box;min-inline-size:0;max-inline-size:100%;font-family:inherit;line-height:1.4}
+input:not([type=checkbox]):not([type=radio]),select,textarea{display:block;min-height:44px;max-width:100%;font-size:16px!important;border-radius:8px}
+input:not([type=checkbox]):not([type=radio]){-webkit-appearance:none;appearance:none}
+select{font-weight:500;text-overflow:ellipsis}
+input[type=checkbox],input[type=radio]{width:24px;height:24px;min-height:24px;flex:0 0 24px;accent-color:#2563eb;padding:0;margin:0}
+input[type=date],input[type=time]{min-inline-size:0;max-inline-size:100%}
+input::-webkit-date-and-time-value{min-width:0;text-align:left;margin:0}
+input::-webkit-datetime-edit{min-width:0;padding:0}
+input:disabled,select:disabled{opacity:.65}
+.line>input,.line>select{flex:1 1 0;min-width:0}
+.line>svg{flex-shrink:0}
+.inline-panel label{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,130px)}
+.inline-panel input,.inline-panel select{width:100%;min-width:0}
+.setrow>*{min-width:0;max-width:100%}
+.setrow .series-number{min-width:0;width:100%}
+.setrow.headings>span{overflow-wrap:anywhere}
+.duration{font-family:Poppins,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.65px}
+@media(max-width:370px){.inline-panel label{grid-template-columns:minmax(0,1fr) minmax(0,120px)}.setrow .duration{padding-inline:1px;letter-spacing:-.9px}.edit-table .setrow{grid-template-columns:28px repeat(var(--metric-count),minmax(0,1fr)) 44px}.read-table .setrow{grid-template-columns:28px repeat(var(--metric-count),minmax(0,1fr))}}
+/* Native picker overlay: fixed display, full touch target, no intrinsic width overflow. */
+.picker-field{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0;max-width:100%;min-height:44px;padding:9px 10px;background:#24272e;border:1px solid #778396;border-radius:8px;color:#f5f7fa;font-family:Poppins,system-ui,sans-serif;font-size:16px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.4}
+.picker-value{flex:1 1 auto;min-width:0;white-space:nowrap;letter-spacing:-.35px}
+.picker-icon{flex:none;color:#b9c0cc}
+.picker-field:focus-within{outline:3px solid #ffd166;outline-offset:2px}
+.picker-field[data-disabled]{opacity:.65}
+.picker-field input.picker-native{position:absolute;inset:0;display:block;width:100%;height:100%;min-width:0;max-width:100%;min-height:44px;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
+.picker-field .picker-native::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}

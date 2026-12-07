@@ -28,3 +28,14 @@ main.minimal-main{background:#101114;display:flex;flex-direction:column}.minimal
 @media(max-width:360px){.clock-line{gap:4px}.clock-line time{font-size:clamp(59px,20vw,80px)}.minimal-calendar .week-strip{grid-template-columns:repeat(7,minmax(44px,1fr));overflow-x:auto;scrollbar-width:none}.event-text strong{font-size:16px}.event-touch{gap:8px}.minimal-reschedule{margin-left:0}.destination-header h1{font-size:22px}.history-line{gap:8px}.sheet-grid{gap:12px}.routine-actions{gap:8px}}
 @media(max-height:560px){.minimal-clock{padding:18px 0 14px}.minimal-now,.density-1 .minimal-now{margin-top:24px}.sheet-grid{gap:8px;padding:4px 8px}.sheet-grid button{min-height:74px;gap:6px}.sheet-icon{width:48px;height:48px;border-radius:14px}.sheet-header{min-height:36px}.navigation-sheet{padding-bottom:calc(12px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){.minimal-home,.navigation-sheet,.navigation-sheet::backdrop,.navigation-sheet.sheet-leaving,.navigation-sheet.sheet-leaving::backdrop{animation:none!important}.minimal-clock{transition:none!important}}
+
+/* Reagendamento: responsive to actual available width, not only viewport. */
+.minimal-reschedule{container-type:inline-size;min-width:0;max-width:100%;margin-left:56px}
+.agenda-edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;min-width:0;max-width:100%}
+.agenda-edit-fields>label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;max-width:100%;margin:8px 0 12px}
+.agenda-edit-fields .picker-field{min-width:0;max-width:100%}
+.agenda-edit-fields .picker-native{padding:0}
+.minimal-reschedule .line{gap:8px;flex-wrap:wrap}
+.minimal-reschedule .line button{min-height:44px}
+@container (max-width:295px){.agenda-edit-fields{grid-template-columns:minmax(0,1fr);gap:0}}
+@media(max-width:360px){.minimal-reschedule{margin-left:0}.agenda-edit-fields{grid-template-columns:minmax(0,1fr);gap:0}}
