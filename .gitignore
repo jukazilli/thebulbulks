@@ -3,3 +3,6 @@
 .next/
 node_modules/
 .vercel/
+
+/public/sw.js
+/public/icons/*.png
