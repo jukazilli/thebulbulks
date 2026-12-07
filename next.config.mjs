@@ -1,0 +1,1 @@
+const nextConfig={async headers(){return [{source:'/auth/:path*',headers:[{key:'Content-Security-Policy',value:"frame-ancestors 'none'"},{key:'Referrer-Policy',value:'no-referrer'}]},{source:'/integracoes',headers:[{key:'Content-Security-Policy',value:"frame-ancestors 'none'"},{key:'Referrer-Policy',value:'no-referrer'}]}]}};export default nextConfig;

@@ -1,0 +1,1 @@
+import {auth} from '../../lib/auth';import {redirect} from 'next/navigation';import Integrations from './screen';export const dynamic='force-dynamic';export default async function Page(){const {data}=await auth.getSession();if(!data?.user)redirect('/');return <Integrations name={data.user.name}/>}
