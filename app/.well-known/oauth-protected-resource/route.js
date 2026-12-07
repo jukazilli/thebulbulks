@@ -1,0 +1,1 @@
+import {metadata} from '../../../mcp/auth';export const dynamic='force-dynamic';export function GET(){return Response.json(metadata(),{headers:{'Cache-Control':'public, max-age=300'}})}
