@@ -22,7 +22,7 @@ input:disabled,select:disabled{opacity:.65}
 .setrow>*{min-width:0;max-width:100%}
 .setrow .series-number{min-width:0;width:100%}
 .setrow.headings>span{overflow-wrap:anywhere}
-.duration{font-family:Poppins,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.65px}
+.duration{font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.65px}
 @media(max-width:370px){.inline-panel label{grid-template-columns:minmax(0,1fr) minmax(0,120px)}.setrow .duration{padding-inline:1px;letter-spacing:-.9px}.edit-table .setrow{grid-template-columns:28px repeat(var(--metric-count),minmax(0,1fr)) 44px}.read-table .setrow{grid-template-columns:28px repeat(var(--metric-count),minmax(0,1fr))}}
 /* Native picker overlay: fixed display, full touch target, no intrinsic width overflow. */
 .picker-field{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0;max-width:100%;min-height:44px;padding:9px 10px;background:#24272e;border:1px solid #778396;border-radius:8px;color:#f5f7fa;font-family:Poppins,system-ui,sans-serif;font-size:16px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.4}
