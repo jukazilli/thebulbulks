@@ -7,3 +7,5 @@ main.home-main{max-width:660px;padding:calc(8px + env(safe-area-inset-top)) max(
 @media(min-width:600px){.week-strip button{min-height:76px}.agenda-row{grid-template-columns:56px 10px minmax(0,1fr);gap:12px}.agenda-content{padding:10px 14px}.agenda-title strong{font-size:15px}}
 @media(max-height:500px){.home-main .nav,.home-main .resume{position:sticky;bottom:0;left:auto;transform:none;width:100%}.home-clock{padding:12px 0}.agenda-now{padding-top:24px}}
 @media(prefers-reduced-motion:reduce){.home-agenda,.execution-enter{animation:none!important}.home-main *,.execution-enter *{transition:none!important;scroll-behavior:auto!important}}
+
+.agenda-preview{margin-top:4px;overflow-wrap:anywhere}.agenda-preview small{font-size:11px;line-height:1.5}.home-main .week-strip{scrollbar-width:none}.home-main .week-strip::-webkit-scrollbar{display:none}@media(max-width:335px){.week-strip{grid-template-columns:repeat(7,minmax(44px,1fr));overflow-x:auto;scrollbar-width:none}.agenda-edit-fields{grid-template-columns:minmax(0,1fr)}}
