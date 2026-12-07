@@ -1,0 +1,1 @@
+import {auth} from '../lib/auth';import Bulbulks from './bulbulks';export const dynamic='force-dynamic';export default async function Page(){const {data}=await auth.getSession();const u=data?.user;return <Bulbulks user={u?{id:u.id,name:u.name,email:u.email}:null}/>}
