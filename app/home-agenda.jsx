@@ -20,7 +20,7 @@ const selected=resolveAgendaEntry(routines,history,draft,selection,now),actions=
 function selectAction(action){setSelection(null);if(!selected||!actions.includes(action))return;if(action==='view')onOpen(selected.workout||selected.item,selected.workout?null:selected);else if(action==='start')onStart(selected);else if(action==='complete')onBoxer(selected)}
 const first=rows[0],current=first&&first.status==='pending'&&first.start<=now&&now<(first.end??first.start+60000);
 useFlip(ref,[density,day,edit?.key,draft?.id,rows.map(o=>o.key+':'+o.status).join('|')].join('/'));
-function row(o){const p=o.workout?.payload||o.item.payload,Icon=modalityIcons[p.modality]||Activity,completed=o.status==='completed',cancelled=o.status==='cancelled',futureBoxer=p.modality==='Boxer'&&o.date>today&&!completed;const missed=o.status==='unrecorded'||cancelled;const canTap=!!(o.item||o.workout);
+function row(o){const p=o.workout?.payload||o.item.payload,Icon=modalityIcons[p.modality]||Activity,completed=o.status==='completed',cancelled=o.status==='cancelled';const missed=o.status==='unrecorded'||cancelled;const canTap=!!(o.item||o.workout);
 const timeLabel=o.date===today||density===2?o.time:(o.date===addDays(today,1)?'Amanhã':shortDate(o.date))+' · '+o.time;
 const action=()=>setSelection(o);
 return <article className="minimal-event" data-agenda-key={o.key} data-modality={p.modality} data-missed={missed||undefined} key={o.key}><div className="event-main">
