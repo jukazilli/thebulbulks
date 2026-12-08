@@ -31,3 +31,10 @@
 
 ## Testes
 Os testes do projeto incluem pesos decimais, filtro histórico, calendário e recorrência com fuso, horário de verão, agenda de treinos remarcada/cancelada e supressão de treino concluído. O build preview READY confirma a execução do script de testes. Validação criptográfica Web Push e assinatura VAPID da etapa anterior passou sem enviar notificações reais. O fluxo de ponta a ponta em um telefone ainda não foi testado.
+
+## Atualização: confirmação de ativação
+- O Worker recebe POST /v2/test autenticado, verifica a inscrição do dispositivo e consentimento pelo feed Neon, limita repetições a uma por dispositivo a cada 30 segundos e envia Web Push real do tipo activation. Não envia por showNotification local disparado pela interface.
+- Service Worker exibe The Bulbulks — Suas notificações foram ativadas. O clique abre a página inicial. O Perfil oferece Enviar notificação de teste para repetir; a UI distingue aceite do serviço de entrega de confirmação visual no dispositivo.
+- Testes automatizados cobrem mensagem exata, deep link local e separação dos tipos de evento. A inscrição espera um Service Worker ativo e sem atualização pendente.
+- Token compartilhado foi rotacionado e instalado como secret INTERNAL_TOKEN no Worker e NOTIFICATIONS_INTERNAL_TOKEN na Vercel production. VAPID existente preservado. PUSH_ENABLED=true, mas ready() continua false até existir NEON_READ_URL; o app consulta /health antes de permitir inscrição. Ainda é necessário inserir manualmente a connection string restrita da role bulbulks_notifications_reader como secret NEON_READ_URL. Não usar a credencial owner nem contornar bloqueios de segurança do conector. A configuração anterior de token e flag nesta documentação fica substituída por esta atualização.
+- Após inserir NEON_READ_URL, validar /health e o fluxo de ativação no iPhone. A entrega real não foi testada neste ambiente.
