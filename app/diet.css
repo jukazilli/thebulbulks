@@ -10,3 +10,5 @@
 .diet-sheet-handle{height:4px;width:36px;background:#5f6671;border-radius:4px;margin:0 auto 16px}.diet-logistics-sheet>.line{margin-bottom:16px}
 .diet-checkbox{display:flex;align-items:center;gap:12px;min-height:44px;font-size:14px;color:#f5f7fa}.diet-logistics-sheet h3{font-size:16px;margin:0}
 @media(max-width:350px){.diet-tabs button{font-size:12px}.diet-price{font-size:11px}}
+
+.diet-settings-toggle{margin:24px 0 12px;display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;background:transparent;border-top:1px solid var(--diet-line);border-radius:0;color:#b9c0cc;text-align:left}.diet-settings-toggle span{flex:1}.diet-budget-note{display:block;margin:-4px 0 12px}
