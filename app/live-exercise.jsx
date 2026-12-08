@@ -1,6 +1,6 @@
 'use client';
-import {useState,useRef,useEffect} from 'react';
-import {Timer,Check,Trash2,MoreHorizontal,Plus,ArrowUp,ArrowDown,RefreshCw,Settings,ListX} from 'lucide-react';
+import {useState,useRef} from 'react';
+import {Timer,Check,Trash2,MoreHorizontal,Plus,ArrowUp,ArrowDown,RefreshCw,ListX} from 'lucide-react';
 import {types,fmtTime,newSet} from '../lib/model.mjs';
 import {previousValues,suggestions,confirmedValues} from '../lib/execution.mjs';
 import {MetricInput,displayMetric,labelFor} from './fields';

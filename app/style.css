@@ -68,3 +68,5 @@ main.execution-main{padding-top:0;padding-bottom:calc(28px + env(safe-area-inset
 .workout-sheet button[data-action="remove"] .sheet-icon{color:#ffb3b3}
 @media(max-width:370px){.execution-row{grid-template-columns:54px repeat(var(--metric-count),minmax(0,1fr)) 44px;gap:5px}.execution-exercise-head h2{font-size:16px}.execution-row .metric{padding-inline:2px}}
 @media(prefers-reduced-motion:reduce){.execution-row,.row-delete{transition:none;animation:none}}
+
+.execution-row .metric[aria-invalid=true]{border-color:#ff9999}.execution-main .row-delete:disabled{opacity:.4}.execution-header{padding-inline:0}
