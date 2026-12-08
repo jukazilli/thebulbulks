@@ -36,6 +36,14 @@ export class WeightReminder extends DurableObject{
   await this.ctx.storage.transaction(async tx=>{await tx.put('v2',state);await tx.setAlarm(Date.now()+1000)});
   return {queued:true};
  }
+ async testActivation(userId,endpoint){
+  const p=await feed(this.env,userId);const device=p?.subscriptions.find(d=>d.endpoint===endpoint);
+  if(!device||!(p.training||p.weighing))return {accepted:false,reason:'not_registered'};
+  const hash=await crypto.subtle.digest('SHA-256',encoder.encode(endpoint));const key='test:'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+  const reserved=await this.ctx.storage.transaction(async tx=>{const last=await tx.get(key);if(last&&Date.now()-last<30000)return false;await tx.put(key,Date.now());return true});
+  if(!reserved)return {accepted:false,reason:'rate_limit'};
+  try{const status=await sendPush(device,{kind:'activation'},this.env);return {accepted:status>=200&&status<300,reason:status>=200&&status<300?null:status===404||status===410?'expired':'push_rejected'} }catch{return {accepted:false,reason:'transport_error'}}
+ }
  async status(){const s=await this.ctx.storage.get('v2');return {scheduled:!!(await this.ctx.storage.getAlarm()),weightNextAt:s?.weightDue?new Date(s.weightDue).toISOString():null}}
  async probe(){const due=Date.now()+10000;await this.ctx.storage.transaction(async tx=>{await tx.put('probe',{due,fired:null});await tx.setAlarm(due)});return {due}}
  async probeStatus(){return await this.ctx.storage.get('probe')||null}
@@ -104,12 +112,13 @@ export default {async fetch(req,env){
  if(!await authorized(req,env))return reply({error:'Unauthorized'},401);
  if(req.method==='GET'&&path==='/v1/public-key')return env.VAPID_PRIVATE_JWK?reply({publicKey:vapidPublicKey(JSON.parse(env.VAPID_PRIVATE_JWK))}):reply({error:'VAPID not configured'},503);
  if(path==='/internal/probe'){const stub=env.REMINDERS.getByName('diagnostic:v2');if(req.method==='POST')return reply(await stub.probe());if(req.method==='GET')return reply(await stub.probeStatus())}
- if(req.method!=='POST'||!['/v2/sync','/v2/status'].includes(path))return reply({error:'Not found'},404);
+ if(req.method!=='POST'||!['/v2/sync','/v2/status','/v2/test'].includes(path))return reply({error:'Not found'},404);
  try{
   if(!ready(env))return reply({error:'Delivery not enabled'},503);
-  const reader=req.body?.getReader();if(!reader)return reply({error:'Missing body'},400);const decoder=new TextDecoder();let raw='',size=0;for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2048){await reader.cancel();return reply({error:'Too large'},413)}raw+=decoder.decode(value,{stream:true})}raw+=decoder.decode();
+  const reader=req.body?.getReader();if(!reader)return reply({error:'Missing body'},400);const decoder=new TextDecoder();let raw='',size=0;for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>4096){await reader.cancel();return reply({error:'Too large'},413)}raw+=decoder.decode(value,{stream:true})}raw+=decoder.decode();
   const b=JSON.parse(raw);if(typeof b.userId!=='string'||!b.userId||b.userId.length>200)return reply({error:'Invalid account'},400);
   const stub=env.REMINDERS.getByName('account:'+b.userId);
+  if(path==='/v2/test'){if(typeof b.endpoint!=='string'||b.endpoint.length>2048)return reply({error:'Invalid device'},400);return reply(await stub.testActivation(b.userId,b.endpoint))}
   return reply(path==='/v2/sync'?await stub.sync(b.userId):await stub.status());
  }catch{return reply({error:'Service unavailable'},503)}
 }};
