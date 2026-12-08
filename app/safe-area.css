@@ -120,3 +120,5 @@ html[data-keyboard-open] #app-viewport .routine-footer,html[data-keyboard-open] 
 .routine-editor .execution-row input{min-width:0}.routine-editor .routine-scroll{padding-bottom:24px}
 @media(max-width:340px){.routine-bento{gap:10px}.routine-tile-open{padding:12px}.routine-tile-title{font-size:15px}}
 @media(min-width:650px){.routine-bento{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+#app-viewport main.minimal-main{grid-template-rows:minmax(0,1fr) auto}.routine-scroll .notice,.home-scroll .notice{position:relative;top:auto}.routine-tile-open:active{background:#24272e}.routine-footer .textbutton{min-height:44px}.workout-sheet .sheet-grid[data-count="3"] button[data-action="home"]:last-child{grid-column:1/-1;min-height:64px;flex-direction:row}

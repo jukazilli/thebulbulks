@@ -1,7 +1,6 @@
 import {auth} from '../../../lib/auth';import {neon} from '@neondatabase/serverless';import {itemInput} from '../../../lib/schema';import {z} from 'zod';import {occurrenceId} from '../../../lib/agenda.mjs';
 export const dynamic='force-dynamic';const reply=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});const db=()=>neon(process.env.DATABASE_URL);
-const groupInput=z.object({id:z.string().uuid(),kind:z.literal('group'),revision:z.number().int().min(0),payload:z.object({name:z.string().trim().min(1).max(100),modality:z.enum(['Musculação','HYROX','Cardio','Boxer']),archived:z.boolean(),deleted:z.boolean()}).strict()}).strict();
-const groupProjection="id,'group'::text AS kind,jsonb_build_object('name',name,'modality',modality,'archived',archived,'deleted',deleted) AS payload,revision,updated_at";
+const groupInput=z.object({id:z.string().uuid(),kind:z.literal('group'),revision:z.number().int().min(0),payload:z.object({name:z.string().trim().min(1).max(100),modality:z.enum(['Musculação','HYROX','Cardio','Boxer']),archived:z.boolean(),deleted:z.boolean()}).strict()});
 function errorReply(e){return e?.constraint==='bulbulks_agenda_unique'||e?.code==='23505'?reply({error:'Este horário já está ocupado por outro treino.'},409):e?.code==='23514'?reply({error:'Rotina indisponível.'},409):reply({error:'Não foi possível salvar.'},500)}
 async function user(){const {data}=await auth.getSession();return data?.user?.id}
 function allowed(req){const o=req.headers.get('origin');return !o||o===new URL(req.url).origin}
