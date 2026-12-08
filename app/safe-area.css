@@ -1,8 +1,8 @@
 /* Global safe-area contract. System insets are measured by the browser, not guessed. */
 :root{
- --safe-top:env(safe-area-inset-top,0px);
+ --safe-top:max(env(safe-area-inset-top,0px),var(--safe-top-fallback,0px));
  --safe-right:env(safe-area-inset-right,0px);
- --safe-bottom:env(safe-area-inset-bottom,0px);
+ --safe-bottom:max(env(safe-area-inset-bottom,0px),var(--safe-bottom-fallback,0px));
  --safe-left:env(safe-area-inset-left,0px);
  --keyboard-top:0px;
  --keyboard-bottom:0px;
@@ -73,3 +73,25 @@ html[data-keyboard-open] #app-viewport{scroll-padding-bottom:24px}
 @media(max-width:370px){:root{--screen-gutter:12px}}
 @media(max-height:500px){#app-viewport .navigation-sheet{padding-bottom:calc(12px + var(--safe-bottom))}html[data-keyboard-open] #app-viewport .navigation-sheet{padding-bottom:12px}}
 @media(prefers-reduced-motion:reduce){#app-viewport .execution-enter{animation:none}}
+
+/* Execution has its own scroll region. Actions are a sibling, never a descendant
+   of that region; the bottom row stays in the safe viewport even on iOS. */
+#app-viewport:has(main.execution-main){overflow:hidden;scroll-padding:0}
+#app-viewport main.execution-main,
+#app-viewport main.execution-main:has(.execution-actions-footer),
+html[data-keyboard-open] #app-viewport main.execution-main:has(.execution-actions-footer){
+ display:grid;grid-template-rows:minmax(0,1fr) auto;
+ height:100%;min-height:0;max-height:100%;padding:0;overflow:hidden;
+}
+#app-viewport .execution-scroll{
+ min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;
+ overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;
+ padding:12px var(--screen-gutter) 24px;
+ scroll-padding-block:16px 24px;
+}
+#app-viewport main.execution-main .execution-actions-footer{
+ position:static;inset:auto;margin:0;width:100%;max-width:none;
+ transform:none;padding:12px var(--screen-gutter);
+ background:var(--app-background);z-index:5;
+}
+#app-viewport .execution-scroll .execution-row input{scroll-margin-block:16px}
