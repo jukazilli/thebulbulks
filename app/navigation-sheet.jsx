@@ -1,8 +1,8 @@
 'use client';
 import {useEffect,useRef,useState,useId} from 'react';
-import {Grid2X2,House,Dumbbell,History,UserRound,X,Eye,Play,Check} from 'lucide-react';
+import {Grid2X2,House,Dumbbell,History,UserRound,X,Eye,Play,Check,Scale,Apple} from 'lucide-react';
 export function MenuButton({onClick}){return <button className="menu-trigger iconbutton" aria-label="Abrir menu" aria-haspopup="dialog" onClick={onClick}><Grid2X2 size={24}/></button>}
-const destinations=[['Hoje','Hoje',House],['Treinar','Rotinas',Dumbbell],['Histórico','Histórico',History],['Perfil','Perfil',UserRound]];
+const destinations=[['Hoje','Hoje',House],['Treinar','Rotinas',Dumbbell],['Histórico','Histórico',History],['Perfil','Perfil',UserRound],['Peso','Peso',Scale],['Dieta','Dieta',Apple]];
 const workoutActions={view:['Ver',Eye],start:['Iniciar',Play],complete:['Realizado',Check]};
 function GridSheet({title,subtitle,options,current,onSelect,onClose,contextual=false,children}){
  const dialog=useRef(null),timer=useRef(null),closing=useRef(false),touch=useRef(null),latest=useRef({onSelect,onClose}),[leaving,setLeaving]=useState(false),titleId=useId();

@@ -8,3 +8,21 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const key of awai
 self.addEventListener('fetch',e=>{const req=e.request,u=new URL(req.url);if(req.method!=='GET'||!same(u))return;if(req.mode==='navigate'&&u.pathname==='/'&&!u.search){e.respondWith((async()=>{try{const response=await fetch(req,{signal:AbortSignal.timeout?AbortSignal.timeout(6000):undefined});if(response.ok)return response;throw Error('Network unavailable')}catch{const c=await caches.open(CACHE);return (await c.match(ROOT))||Response.error()}})());return}if(publicAsset(u)){e.respondWith((async()=>{const c=await caches.open(CACHE);const cached=await c.match(req,{ignoreVary:true});if(cached)return cached;const r=await fetch(req);if(r.ok&&!r.redirected&&r.type==='basic')await c.put(req,r.clone());return r})())}});
 
 self.addEventListener('message',e=>{if(e.data?.type!=='WARM_ASSETS'||!Array.isArray(e.data.urls))return;const list=e.data.urls.slice(0,150).filter(s=>typeof s==='string').map(s=>{try{return new URL(s,self.location.origin)}catch{return null}}).filter(u=>u&&isStatic(u));e.waitUntil((async()=>{const c=await caches.open(CACHE);await Promise.allSettled(list.map(async u=>{if(!await c.match(u.href,{ignoreVary:true}))await storeAsset(c,u.href)}))})())});
+
+// Only locally defined event types; never follow an arbitrary URL from push data.
+self.addEventListener('push',event=>{
+ let kind='weight';try{const k=event.data?.json()?.kind;if(['training','weight','activation'].includes(k))kind=k}catch{}
+ const training=kind==='training',activation=kind==='activation';
+ event.waitUntil(self.registration.showNotification(activation?'The Bulbulks':training?'Lembrete de treino':'Lembrete de peso',{body:activation?'Suas notificações foram ativadas':training?'Você tem um treino programado.':'Hora de registrar seu peso.',icon:'/icons/icon-192.png',tag:activation?'activation-confirmation':training?'training-reminder':'weight-reminder',data:{kind}}));
+});
+self.addEventListener('notificationclick',event=>{
+ event.notification.close();const kind=event.notification.data?.kind;
+ if(!['weight','training','activation'].includes(kind))return;
+ event.waitUntil((async()=>{
+  const target=new URL(kind==='weight'?'/#peso/registrar':'/',self.location.origin).href;
+  const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  const client=windows.find(c=>{const u=new URL(c.url);return u.origin===self.location.origin&&u.pathname==='/'});
+  if(client){try{const next=await client.navigate(target);if(next){await next.focus();return}}catch{}}
+  await self.clients.openWindow(target);
+ })());
+});
