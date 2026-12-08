@@ -1,6 +1,6 @@
 LOCK TABLE training_items, routine_groups IN SHARE ROW EXCLUSIVE MODE;
 -- statement boundary
-CREATE OR REPLACE FUNCTION bulbulks_routine_family(m text,n text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT CASE WHEN m='Musculação' AND n ~* '^Musculação( [A-Z])?$' THEN 'Musculação' WHEN m='HYROX' AND n ~* '^HYROX técnico( [A-Z])?$' THEN 'HYROX técnico' WHEN m='HYROX' AND n ~* '^HYROX( [A-Z])?$' THEN 'HYROX' ELSE NULL END $$;
+CREATE OR REPLACE FUNCTION bulbulks_routine_family(m text,n text) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT CASE WHEN m='Musculação' AND n ~* '^Musculação( [A-Z])?$' THEN 'Musculação' WHEN m='HYROX' AND n ~* '^HYROX (técnico|manhã)( [A-Z])?$' THEN 'HYROX manhã' WHEN m='HYROX' AND n ~* '^HYROX( meio[- ]dia)?( [A-Z])?$' THEN 'HYROX meio-dia' ELSE NULL END $$;
 -- statement boundary
 CREATE TEMP TABLE v082_group_map ON COMMIT DROP AS WITH candidates AS (SELECT t.user_id,t.id AS workout_id,g.id AS old_group,g.modality,bulbulks_routine_family(g.modality,g.name) AS family FROM training_items t JOIN routine_groups g ON g.user_id=t.user_id AND g.id::text=t.payload->>'groupId' WHERE t.kind='routine' AND NOT g.deleted AND NOT g.archived AND g.name=t.payload->>'name' AND g.id=md5(t.user_id||':bulbulks:workout-group:'||t.id::text)::uuid AND (SELECT count(*) FROM training_items x WHERE x.user_id=g.user_id AND x.kind='routine' AND x.payload->>'groupId'=g.id::text)=1) SELECT c.*,md5(c.user_id||':bulbulks:family:'||c.family)::uuid AS new_group FROM candidates c WHERE c.family IS NOT NULL;
 -- statement boundary
