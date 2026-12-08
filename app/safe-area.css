@@ -1,0 +1,75 @@
+/* Global safe-area contract. System insets are measured by the browser, not guessed. */
+:root{
+ --safe-top:env(safe-area-inset-top,0px);
+ --safe-right:env(safe-area-inset-right,0px);
+ --safe-bottom:env(safe-area-inset-bottom,0px);
+ --safe-left:env(safe-area-inset-left,0px);
+ --keyboard-top:0px;
+ --keyboard-bottom:0px;
+ --visible-top:max(var(--safe-top),var(--keyboard-top));
+ --visible-bottom:max(var(--safe-bottom),var(--keyboard-bottom));
+ --screen-gutter:16px;
+ --screen-top-gap:14px;
+ --screen-bottom-gap:24px;
+ --footer-reserve:88px;
+ --app-background:#101114;
+}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--app-background)}
+/* Only the safe rectangle scrolls; content never scrolls behind the status bar or home indicator. */
+#app-viewport{
+ position:fixed;
+ inset:var(--visible-top) var(--safe-right) var(--visible-bottom) var(--safe-left);
+ overflow-y:auto;overflow-x:hidden;
+ overscroll-behavior-y:contain;
+ -webkit-overflow-scrolling:touch;
+ scroll-padding-block:16px var(--screen-bottom-gap);
+ background:var(--app-background);
+}
+#bulbulks-public-shell{height:100%;min-width:0}
+#app-viewport main{width:100%;min-height:100%;padding:var(--screen-top-gap) var(--screen-gutter) var(--screen-bottom-gap)}
+#app-viewport main.login{padding-bottom:36px;justify-content:safe center}
+#app-viewport main.minimal-main,#app-viewport main.destination-main{padding:16px var(--page-gutter) 32px}
+#app-viewport main.execution-main{padding:12px var(--screen-gutter) var(--screen-bottom-gap);scroll-padding:0}
+/* Sticky headers are relative to the safe scrolling rectangle, not the physical screen. */
+#app-viewport .top.sticky,#app-viewport .execution-header{top:0}
+#app-viewport .execution-header{padding:8px 0 12px;min-height:64px}
+#app-viewport .notice{top:0}
+#app-viewport main:has(.top.sticky) .notice{top:60px}
+#app-viewport:has(.top.sticky){scroll-padding-top:76px}
+/* Reserve exactly one footer space; old screen padding is not added again. */
+#app-viewport .screen.with-footer{padding-bottom:0}
+#app-viewport main:has(.bottom),#app-viewport main:has(.execution-actions-footer),#app-viewport main:has(.minimal-resume),#app-viewport main:has(.nav),#app-viewport main:has(.resume){padding-bottom:var(--footer-reserve)}
+#app-viewport:has(.bottom),#app-viewport:has(.execution-actions-footer),#app-viewport:has(.minimal-resume),#app-viewport:has(.nav),#app-viewport:has(.resume){scroll-padding-bottom:var(--footer-reserve)}
+#app-viewport .bottom,#app-viewport .execution-actions-footer,#app-viewport .nav{
+ position:fixed;inset:auto var(--safe-right) var(--visible-bottom) var(--safe-left);
+ width:auto;max-width:660px;margin:0 auto;transform:none;
+ padding:12px var(--screen-gutter);
+ background:var(--app-background);
+}
+#app-viewport .nav{padding:6px}
+#app-viewport .resume,#app-viewport .minimal-resume{
+ position:fixed;left:calc(var(--safe-left) + var(--screen-gutter));right:calc(var(--safe-right) + var(--screen-gutter));
+ bottom:calc(var(--visible-bottom) + 12px);width:auto;max-width:612px;margin:0 auto;transform:none;
+}
+#app-viewport .resume:has(~.nav){bottom:calc(var(--visible-bottom) + 84px)}
+/* A transformed ancestor would make viewport-fixed footers scroll with the exercise list. */
+#app-viewport .execution-enter{animation:safe-execution-enter 260ms var(--ease-out) both;transform:none}
+@keyframes safe-execution-enter{from{opacity:0}to{opacity:1}}
+/* Native modal dialogs are in the top layer and need their own system insets. */
+#app-viewport .navigation-sheet{
+ bottom:var(--keyboard-bottom);
+ max-height:calc(100dvh - var(--visible-top) - var(--visible-bottom) - 12px);
+ max-height:calc(100dvh - var(--visible-top) - var(--keyboard-bottom) - 12px);
+ padding-left:max(var(--page-gutter),calc(var(--safe-left) + 16px));
+ padding-right:max(var(--page-gutter),calc(var(--safe-right) + 16px));
+ padding-bottom:calc(24px + var(--safe-bottom));
+ scroll-padding-block:12px 24px;
+ overscroll-behavior:contain;
+}
+html[data-keyboard-open] #app-viewport :is(.execution-actions-footer,.bottom,.minimal-resume,.resume,.nav){display:none}
+html[data-keyboard-open] #app-viewport .navigation-sheet{padding-bottom:12px}
+html[data-keyboard-open] #app-viewport main:has(.execution-actions-footer),html[data-keyboard-open] #app-viewport main:has(.bottom){padding-bottom:var(--screen-bottom-gap)}
+html[data-keyboard-open] #app-viewport{scroll-padding-bottom:24px}
+@media(max-width:370px){:root{--screen-gutter:12px}}
+@media(max-height:500px){#app-viewport .navigation-sheet{padding-bottom:calc(12px + var(--safe-bottom))}html[data-keyboard-open] #app-viewport .navigation-sheet{padding-bottom:12px}}
+@media(prefers-reduced-motion:reduce){#app-viewport .execution-enter{animation:none}}
