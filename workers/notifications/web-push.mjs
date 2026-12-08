@@ -39,7 +39,7 @@ async function authorization(endpoint,jwk,subject){
 export async function sendPush(subscription,payload,env){
  const s=validateSubscription(subscription),jwk=JSON.parse(env.VAPID_PRIVATE_JWK);
  const [body,auth]=await Promise.all([encryptPush(s,payload),authorization(s.endpoint,jwk,env.VAPID_SUBJECT)]);
- const r=await fetch(s.endpoint,{method:'POST',headers:{Authorization:auth,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'900',Urgency:'normal',Topic:'weight-reminder'},body,redirect:'error',signal:AbortSignal.timeout(12000)});
+ const r=await fetch(s.endpoint,{method:'POST',headers:{Authorization:auth,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'900',Urgency:'normal',Topic:payload.kind==='training'?'training-reminder':'weight-reminder'},body,redirect:'error',signal:AbortSignal.timeout(12000)});
  if(r.body)await r.body.cancel();
  return r.status;
 }
