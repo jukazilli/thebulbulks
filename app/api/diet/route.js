@@ -1,5 +1,6 @@
 import {auth} from '../../../lib/auth';
 import {neon} from '@neondatabase/serverless';
+import {extraSnapshot} from '../../../lib/diet-extra-server';
 import {dayQuery,mutationSchema} from '../../../lib/diet-contracts.mjs';
 import {civilDate,weekday,monday,addDays,normalizeFood,normalizeItem,portionNutrients} from '../../../lib/diet-model.mjs';
 export const dynamic='force-dynamic';
@@ -25,7 +26,7 @@ async function snapshot(sql,id,q){
  sql`SELECT meal_id,log_date::text,completed FROM diet_logs WHERE user_id=${id} AND log_date BETWEEN ${week}::date AND ${addDays(week,6)}::date AND completed`]);
  const current=await versionDetails(sql,id,scheduled[0]?.version_id);
  const editing=q.version?await versionDetails(sql,id,q.version):null;
- return {day:q.day,week,foods:foods.map(normalizeFood),plans,current,editing,logs};
+ return {day:q.day,week,foods:foods.map(normalizeFood),plans,current,editing,logs,...await extraSnapshot(sql,id,q.day)};
 }
 export async function GET(req){try{const a=await account(req);if(a.error)return a.error;const q=query(req);if(!q.success)return reply({error:'Data ou fuso inválido.'},400);return reply(await snapshot(neon(process.env.DATABASE_URL),a.id,q.data))}catch(e){console.error('diet GET',e.code||e.name);return reply({error:'Não foi possível carregar a dieta.'},503)}}
 export async function POST(req){try{
@@ -57,7 +58,7 @@ export async function POST(req){try{
   await sql.transaction([
    sql`SELECT pg_advisory_xact_lock(hashtextextended(${id},81008))`,
    sql`INSERT INTO diet_plans(user_id,id) VALUES(${id},${p.planId}::uuid) ON CONFLICT DO NOTHING`,
-   sql`INSERT INTO diet_plan_versions(user_id,id,plan_id,name,effective_from) SELECT ${id},${p.versionId}::uuid,${p.planId}::uuid,${p.name},${p.effectiveFrom}::date WHERE NOT EXISTS (SELECT 1 FROM diet_logs WHERE user_id=${id} AND completed AND log_date>=${p.effectiveFrom}::date AND extract(isodow from log_date)::int=ANY(${p.weekdays}::int[]))`,
+   sql`INSERT INTO diet_plan_versions(user_id,id,plan_id,name,effective_from) SELECT ${id},${p.versionId}::uuid,${p.planId}::uuid,${p.name},${p.effectiveFrom}::date WHERE NOT EXISTS (SELECT 1 FROM diet_logs WHERE user_id=${id} AND completed AND log_date>=${p.effectiveFrom}::date AND extract(isodow from log_date)::int=ANY(${p.weekdays}::int[])) AND NOT EXISTS (SELECT 1 FROM diet_consumption WHERE user_id=${id} AND meal_id IS NOT NULL AND log_date>=${p.effectiveFrom}::date AND extract(isodow from log_date)::int=ANY(${p.weekdays}::int[]))`,
    sql`INSERT INTO diet_meals(user_id,id,version_id,name,position,schedule_type,meal_time) SELECT ${id},x.id,${p.versionId}::uuid,x.name,x.position,x.schedule_type,x.meal_time FROM jsonb_to_recordset(${JSON.stringify(meals)}::jsonb) AS x(id uuid,name text,position int,schedule_type text,meal_time time)`,
    sql`INSERT INTO diet_meal_items(user_id,id,meal_id,food_id,position,quantity,unit,food_name,preparation,energy_kcal,protein_g,carbs_g,fat_g) SELECT ${id},x.id,x.meal_id,x.food_id,x.position,x.quantity,x.unit,x.food_name,x.preparation,x.energy_kcal,x.protein_g,x.carbs_g,x.fat_g FROM jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(id uuid,meal_id uuid,food_id uuid,position int,quantity numeric,unit text,food_name text,preparation text,energy_kcal numeric,protein_g numeric,carbs_g numeric,fat_g numeric)`,
    sql`INSERT INTO diet_schedule(user_id,weekday,effective_from,version_id) SELECT ${id},d,${p.effectiveFrom}::date,${p.versionId}::uuid FROM unnest(${p.weekdays}::int[]) AS d`
@@ -67,8 +68,8 @@ export async function POST(req){try{
   if(v.date>today)return reply({error:'Não é possível confirmar uma refeição futura.'},400);
   const [,rows]=await sql.transaction([
    sql`SELECT pg_advisory_xact_lock(hashtextextended(${id},81008))`,
-   sql`INSERT INTO diet_logs(user_id,meal_id,log_date,completed) SELECT ${id},m.id,${v.date}::date,${v.completed} FROM diet_meals m WHERE m.user_id=${id} AND m.id=${v.mealId}::uuid AND m.version_id=(SELECT version_id FROM diet_schedule WHERE user_id=${id} AND weekday=${weekday(v.date)} AND effective_from<=${v.date}::date ORDER BY effective_from DESC LIMIT 1) ON CONFLICT(user_id,meal_id,log_date) DO UPDATE SET completed=EXCLUDED.completed,recorded_at=now() RETURNING meal_id`
-  ]);if(!rows.length)return reply({error:'Esta refeição não pertence ao plano deste dia.'},409)
+   sql`INSERT INTO diet_logs(user_id,meal_id,log_date,completed) SELECT ${id},m.id,${v.date}::date,${v.completed} FROM diet_meals m WHERE m.user_id=${id} AND m.id=${v.mealId}::uuid AND m.version_id=(SELECT version_id FROM diet_schedule WHERE user_id=${id} AND weekday=${weekday(v.date)} AND effective_from<=${v.date}::date ORDER BY effective_from DESC LIMIT 1) AND NOT EXISTS (SELECT 1 FROM diet_consumption WHERE user_id=${id} AND meal_id=m.id AND log_date=${v.date}::date) ON CONFLICT(user_id,meal_id,log_date) DO UPDATE SET completed=EXCLUDED.completed,recorded_at=now() RETURNING meal_id`
+  ]);if(!rows.length)return reply({error:'Esta refeição não pertence ao plano do dia ou possui consumo personalizado. Edite o registro.'},409)
  }
  return reply(await snapshot(sql,id,q.data));
  }catch(e){if(e.code==='23505')return reply({error:'Já existe um plano com essa vigência em um dos dias. Escolha outra data.'},409);if(e.code==='23503')return reply({error:'Há registros que precisam ser preservados. Escolha uma data futura.'},409);console.error('diet POST',e.code||e.name);return reply({error:'Não foi possível salvar a dieta.'},503)}}
