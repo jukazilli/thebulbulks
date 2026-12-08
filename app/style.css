@@ -32,3 +32,39 @@ input:disabled,select:disabled{opacity:.65}
 .picker-field[data-disabled]{opacity:.65}
 .picker-field input.picker-native{position:absolute;inset:0;display:block;width:100%;height:100%;min-width:0;max-width:100%;min-height:44px;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
 .picker-field .picker-native::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+
+/* Execution v0.6: only essential controls; reserve the iOS status bar safe area. */
+.top.sticky{top:env(safe-area-inset-top)}
+main.execution-main{padding-top:0;padding-bottom:calc(28px + env(safe-area-inset-bottom));scroll-padding-top:calc(72px + env(safe-area-inset-top))}
+.execution-header{position:sticky;top:0;z-index:5;background:#101114;display:flex;align-items:center;justify-content:space-between;padding:calc(8px + env(safe-area-inset-top)) 0 12px;min-height:calc(64px + env(safe-area-inset-top));border-bottom:1px solid #30343d;margin-bottom:12px}
+.execution-header .primary{min-height:44px;padding:10px 17px}
+.execution-main .notice{top:calc(64px + env(safe-area-inset-top))}
+.execution-exercise{padding:20px 0 24px;border-bottom:1px solid #30343d;min-width:0}
+.execution-exercise-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
+.execution-exercise-head h2{font-size:17px;line-height:1.45;font-weight:600;color:#80b5ff;min-width:0;overflow-wrap:anywhere}
+.execution-table{display:grid;gap:6px;min-width:0}
+.execution-row{display:grid;grid-template-columns:64px repeat(var(--metric-count),minmax(0,1fr)) 44px;gap:8px;align-items:center;min-width:0;touch-action:pan-y;border-radius:10px;transition:background 150ms ease}
+.execution-row>*{min-width:0;max-width:100%}
+.execution-labels{min-height:24px;text-align:center;color:#b9c0cc;font-size:12px}
+.execution-labels>span{display:flex;justify-content:center;align-items:center;min-width:0;overflow-wrap:anywhere}
+.execution-row .metric{height:44px;border-color:#414955;border-radius:9px;padding:6px 4px}
+.execution-row .metric::placeholder{color:#a4adbb}
+.execution-row.is-done{background:#153328}
+.execution-row.is-done .metric{background:#1b3029;border-color:#3a6553}
+.row-rest,.row-check,.row-delete{height:44px;min-height:44px;width:100%;padding:0;border-radius:9px}
+.row-rest{background:transparent;color:#818b9a;font-variant-numeric:tabular-nums;font-size:13px}
+.row-rest:disabled{opacity:1}
+.row-rest.is-running{color:#a9ccff;background:#26394f;font-weight:600}
+.row-check{background:#24272e;color:#b9c0cc;border:1px solid #414955}
+.row-check.is-checked{background:#176b46;color:white;border-color:#75d6a5}
+.row-delete{background:#57262b;color:#ffb3b3;animation:delete-reveal 150ms ease both}
+@keyframes delete-reveal{from{opacity:.3;transform:translateX(8px)}to{opacity:1;transform:none}}
+.execution-add-set{margin-top:10px;background:transparent;color:#b9c0cc;justify-content:center;font-size:13px}
+.execution-add-exercise{margin-top:16px}
+.execution-discard{margin-top:8px}
+.execution-settings{padding:10px 0}
+.execution-settings label{grid-template-columns:minmax(0,1fr) minmax(0,130px);align-items:center}
+.workout-sheet button[data-action="remove"]{color:#ffb3b3}
+.workout-sheet button[data-action="remove"] .sheet-icon{color:#ffb3b3}
+@media(max-width:370px){.execution-row{grid-template-columns:54px repeat(var(--metric-count),minmax(0,1fr)) 44px;gap:5px}.execution-exercise-head h2{font-size:16px}.execution-row .metric{padding-inline:2px}}
+@media(prefers-reduced-motion:reduce){.execution-row,.row-delete{transition:none;animation:none}}

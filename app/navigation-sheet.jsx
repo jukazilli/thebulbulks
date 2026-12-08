@@ -17,6 +17,7 @@ function GridSheet({title,subtitle,options,current,onSelect,onClose,contextual=f
 export default function NavigationSheet({current,onNavigate,onClose}){
  return <GridSheet title="Navegação" options={destinations} current={current} onSelect={onNavigate} onClose={onClose}/>
 }
+export function ActionSheet({title,options,onSelect,onClose}){return <GridSheet title={title} options={options} onSelect={onSelect} onClose={onClose} contextual/>}
 export function WorkoutSheet({name,subtitle,actions,onSelect,onClose}){
  return <GridSheet title={name} subtitle={subtitle} options={actions.map(id=>[id,...workoutActions[id]])} onSelect={onSelect} onClose={onClose} contextual/>
 }
