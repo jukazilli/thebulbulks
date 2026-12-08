@@ -33,7 +33,7 @@ export async function detachNotifications(id){
  try{await api(id,{action:'detach',endpoint})}catch(e){if(!revoked)throw Error('Não foi possível desvincular as notificações deste aparelho. Tente novamente.')}
 }
 export function NotificationsProvider({userId,verified,pwa,children}){
- const [data,setData]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[local,setLocal]=useState(false),[show,setShow]=useState(false),[syncPending,setSyncPending]=useState(false);
+ const [data,setData]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[local,setLocal]=useState(false),[show,setShow]=useState(false),[syncPending,setSyncPending]=useState(false),[testStatus,setTestStatus]=useState('');
  const lock=useRef(false),active=useRef(true);
  useEffect(()=>{active.current=true;return()=>{active.current=false}},[]);
  const reload=useCallback(async()=>{
@@ -51,6 +51,8 @@ export function NotificationsProvider({userId,verified,pwa,children}){
   if(lock.current)return false;lock.current=true;setBusy(true);setError('');
   try{await operation();return true}catch(e){setError(e.message);return false}finally{lock.current=false;if(active.current)setBusy(false)}
  }
+ async function sendConfirmation(sub){setTestStatus('');try{const device=sub||await (await registration()).pushManager.getSubscription();if(!device)throw Error('Sem inscrição');const result=await api(userId,{action:'test',endpoint:device.endpoint});if(result.accepted)setTestStatus('Notificação de teste enviada ao serviço de entrega. Confira no seu dispositivo.');else setTestStatus(result.reason==='rate_limit'?'Aguarde 30 segundos antes de repetir o teste.':'A notificação de teste não foi aceita. Tente novamente pelo Perfil.')}catch{setTestStatus('Não foi possível enviar a notificação de teste. Tente novamente pelo Perfil.')}}
+ function retryTest(){return act(()=>sendConfirmation(null))}
  function savePreferences(training,weighing,ask=false){return act(async()=>{
   if(!verified||!navigator.onLine)throw Error('Conecte-se à internet para alterar as notificações.');
   let subscription=null;
@@ -61,6 +63,7 @@ export function NotificationsProvider({userId,verified,pwa,children}){
   }
   const d=await api(userId,{action:'preferences',training,weighing,timezone:tz(),...(subscription?{subscription:subscription.toJSON()}:{})});
   setData(d);setSyncPending(d.synced===false&&(training||weighing));
+  if(enabling&&(training||weighing)){if(d.synced!==false)await sendConfirmation(subscription);else setTestStatus('Preferências salvas, mas o agendamento ainda não foi confirmado.')}else setTestStatus('');
   if(subscription)setLocal(true);
   if(!training&&!weighing){try{await (await (await navigator.serviceWorker.getRegistration('/'))?.pushManager?.getSubscription())?.unsubscribe()}catch{}setLocal(false)}
   if(subscription||local&&(training||weighing))remember(userId,'yes');else if(!training&&!weighing)remember(userId,'no');setShow(false);
@@ -70,10 +73,10 @@ export function NotificationsProvider({userId,verified,pwa,children}){
  function attach(){return act(async()=>{
   if(!data?.available||!data.publicKey)throw Error('Serviço de notificações ainda indisponível.');
   const sub=await subscribe(data.publicKey,pwa);
-  const d=await api(userId,{action:'attach',timezone:tz(),subscription:sub.toJSON()});setData(d);setLocal(true);setSyncPending(d.synced===false);remember(userId,'yes');setShow(false)
+  const d=await api(userId,{action:'attach',timezone:tz(),subscription:sub.toJSON()});setData(d);setLocal(true);setSyncPending(d.synced===false);remember(userId,'yes');if(d.synced!==false)await sendConfirmation(sub);else setTestStatus('Preferências salvas, mas o agendamento ainda não foi confirmado.');setShow(false)
  })}
- const value={data,busy,error,local,syncPending,savePreferences,attach,reload,clearError:()=>setError('')};
- return <Context.Provider value={value}>{children}{verified&&data&&show&&<Consent busy={busy} error={error} onYes={chooseYes} onNo={chooseNo} available={data.available}/>}</Context.Provider>
+ const value={data,busy,error,local,syncPending,testStatus,retryTest,savePreferences,attach,reload,clearError:()=>setError('')};
+ return <Context.Provider value={value}>{children}{testStatus&&!show&&<div className="notification-test-status" role="status"><span>{testStatus}</span><button className="iconbutton" aria-label="Fechar mensagem" onClick={()=>setTestStatus('')}><X size={18}/></button></div>}{verified&&data&&show&&<Consent busy={busy} error={error} onYes={chooseYes} onNo={chooseNo} available={data.available}/>}</Context.Provider>
 }
 function Consent({busy,error,onYes,onNo,available}){
  const ref=useRef(null),id=useId();useEffect(()=>{const d=ref.current;d.showModal();return()=>{if(d.open)d.close()}},[]);
@@ -94,6 +97,7 @@ export function NotificationsScreen({onBack,onWeight}){
  </section>
  {p.weighing&&!n.data.weightScheduled&&<button className="textbutton wide" onClick={onWeight}>Configurar horário de pesagem</button>}
  {(p.training||p.weighing)&&!n.local&&<div className="notification-device"><p className="muted">Permita as notificações neste dispositivo para receber os lembretes.</p><button className="primary wide" disabled={n.busy||!n.data.available} onClick={n.attach}>Ativar neste dispositivo</button></div>}
+ {n.data.available&&n.local&&(p.training||p.weighing)&&<button className="textbutton wide" disabled={n.busy} onClick={n.retryTest}>Enviar notificação de teste</button>}
  {!n.data.available&&<p className="muted">O serviço de notificações está indisponível.</p>}
  {n.syncPending&&<p className="muted">Preferências salvas. A sincronização do agendamento está pendente. <button className="textbutton" disabled={n.busy} onClick={n.reload}>Tentar novamente</button></p>}
  {n.error&&<p role="alert" className="error">{n.error}</p>}
