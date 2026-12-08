@@ -1,6 +1,7 @@
 import {auth} from '../../../lib/auth';
 import {neon} from '@neondatabase/serverless';
 import {z} from 'zod';
+import {syncNotifications,workerConfigured} from '../../../lib/notifications-server';
 import {validZone} from '../../../lib/weight.mjs';
 export const dynamic='force-dynamic';
 const reply=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -14,7 +15,7 @@ const input=z.discriminatedUnion('action',[
  z.object({action:z.literal('reminder'),reminder}).strict()
 ]);
 async function account(req){const {data}=await auth.getSession();const id=data?.user?.id;if(!id)return {error:reply({error:'Entre novamente.'},401)};if(req.headers.get('x-bulbulks-account')!==id)return {error:reply({error:'Conta diferente. Entre novamente.'},403)};return {id}}
-async function snapshot(sql,id){const [entries,prefs]=await Promise.all([sql`SELECT id,weight_grams,measured_at,note FROM weight_entries WHERE user_id=${id} ORDER BY measured_at DESC,id DESC`,sql`SELECT goal_grams,goal_date,reminder FROM weight_preferences WHERE user_id=${id}`]);return {entries,preferences:prefs[0]||{goal_grams:null,goal_date:null,reminder:null},pushAvailable:false}}
+async function snapshot(sql,id){const [entries,prefs]=await Promise.all([sql`SELECT id,weight_grams,measured_at,note FROM weight_entries WHERE user_id=${id} ORDER BY measured_at DESC,id DESC`,sql`SELECT goal_grams,goal_date,reminder FROM weight_preferences WHERE user_id=${id}`]);return {entries,preferences:prefs[0]||{goal_grams:null,goal_date:null,reminder:null},pushAvailable:workerConfigured()}}
 export async function GET(req){try{const a=await account(req);if(a.error)return a.error;return reply(await snapshot(neon(process.env.DATABASE_URL),a.id))}catch{return reply({error:'Não foi possível carregar o peso.'},503)}}
 export async function POST(req){try{
  const origin=req.headers.get('origin');if(origin&&origin!==new URL(req.url).origin)return reply({error:'Origem inválida.'},403);
@@ -25,5 +26,5 @@ export async function POST(req){try{
  if(v.action==='delete')await sql`DELETE FROM weight_entries WHERE user_id=${id} AND id=${v.id}::uuid`;
  if(v.action==='goal')await sql`INSERT INTO weight_preferences(user_id,goal_grams,goal_date) VALUES(${id},${v.goal_grams},${v.goal_grams?v.goal_date:null}::date) ON CONFLICT(user_id) DO UPDATE SET goal_grams=EXCLUDED.goal_grams,goal_date=EXCLUDED.goal_date,updated_at=now()`;
  if(v.action==='reminder')await sql`INSERT INTO weight_preferences(user_id,reminder) VALUES(${id},${JSON.stringify(v.reminder)}::jsonb) ON CONFLICT(user_id) DO UPDATE SET reminder=EXCLUDED.reminder,updated_at=now()`;
- return reply(await snapshot(sql,id))
+ return reply({...await snapshot(sql,id),...(v.action==='reminder'?{notificationSynced:await syncNotifications(id)}:{})})
  }catch{return reply({error:'Não foi possível salvar.'},503)}}
