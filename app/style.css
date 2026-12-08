@@ -70,3 +70,6 @@ main.execution-main{padding-top:0;padding-bottom:calc(28px + env(safe-area-inset
 @media(prefers-reduced-motion:reduce){.execution-row,.row-delete{transition:none;animation:none}}
 
 .execution-row .metric[aria-invalid=true]{border-color:#ff9999}.execution-main .row-delete:disabled{opacity:.4}.execution-header{padding-inline:0}
+
+/* Rest values stay readable in the same column, with a 44px touch target. */
+.row-rest{color:#b9c0cc;font-size:14px;border:1px solid #414955;background:#1b1e24;letter-spacing:-.35px}.row-rest.is-running{border-color:#526b89;background:#26394f;color:#a9ccff}.rest-editor{padding:8px 0 16px;text-align:center}.rest-editor input.rest-editor-input{max-width:184px;margin:auto;text-align:center;font-size:26px!important;min-height:54px;font-variant-numeric:tabular-nums;letter-spacing:1px}.rest-editor .error{display:block}.row-rest span{white-space:nowrap}
