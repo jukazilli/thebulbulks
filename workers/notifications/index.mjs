@@ -15,9 +15,13 @@ async function authorized(req,env){
 
 // Only restricted notification_feed views are readable with this credential.
 async function query(env,query,params){
- const u=new URL(env.NEON_READ_URL);if(!u.hostname.endsWith('.neon.tech'))throw Error('Unexpected database provider');
- const r=await fetch('https://'+u.hostname+'/sql',{method:'POST',headers:{'Content-Type':'application/json','Neon-Connection-String':env.NEON_READ_URL,'Neon-Array-Mode':'false','Neon-Raw-Text-Output':'false'},body:JSON.stringify({query,params}),redirect:'error',signal:AbortSignal.timeout(10000)});
- if(!r.ok)throw Error('Database unavailable');const j=await r.json();if(!Array.isArray(j.rows))throw Error('Invalid database response');return j.rows;
+ const connection=env.NEON_READ_URL.trim(),u=new URL(connection);
+ if(!['postgres:','postgresql:'].includes(u.protocol)||!/^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$/.test(u.hostname))throw Error('Unexpected database provider');
+ // Match the Neon serverless driver's fetchEndpoint: regional api host, not the PostgreSQL endpoint host.
+ const endpoint='https://'+u.hostname.replace(/^[^.]+\./,'api.')+'/sql';
+ let r;try{r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Neon-Connection-String':connection,'Neon-Array-Mode':'false','Neon-Raw-Text-Output':'true'},body:JSON.stringify({query,params}),redirect:'error',signal:AbortSignal.timeout(10000)})}catch(e){console.warn(JSON.stringify({event:'neon_http_failure',kind:e?.name==='TimeoutError'?'timeout':'network'}));throw Error('Database unavailable')}
+ if(!r.ok){console.warn(JSON.stringify({event:'neon_http_failure',status:r.status}));await r.body?.cancel();throw Error('Database unavailable')}
+ const j=await r.json();if(!Array.isArray(j.rows))throw Error('Invalid database response');return j.rows;
 }
 const POLL=5*60000,GRACE=15*60000;
 const json=v=>typeof v==='string'?JSON.parse(v):v;
@@ -37,12 +41,12 @@ export class WeightReminder extends DurableObject{
   return {queued:true};
  }
  async testActivation(userId,endpoint){
-  const p=await feed(this.env,userId);const device=p?.subscriptions.find(d=>d.endpoint===endpoint);
+  let p;try{p=await feed(this.env,userId)}catch{console.warn(JSON.stringify({event:'activation_test',result:'database_unavailable'}));return {accepted:false,reason:'database_unavailable'}}const device=p?.subscriptions.find(d=>d.endpoint===endpoint);
   if(!device||!(p.training||p.weighing))return {accepted:false,reason:'not_registered'};
   const hash=await crypto.subtle.digest('SHA-256',encoder.encode(endpoint));const key='test:'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   const reserved=await this.ctx.storage.transaction(async tx=>{const last=await tx.get(key);if(last&&Date.now()-last<30000)return false;await tx.put(key,Date.now());return true});
   if(!reserved)return {accepted:false,reason:'rate_limit'};
-  try{const status=await sendPush(device,{kind:'activation'},this.env);return {accepted:status>=200&&status<300,reason:status>=200&&status<300?null:status===404||status===410?'expired':'push_rejected'} }catch{return {accepted:false,reason:'transport_error'}}
+  try{const status=await sendPush(device,{kind:'activation'},this.env);console.info(JSON.stringify({event:'activation_test',status}));return {accepted:status>=200&&status<300,reason:status>=200&&status<300?null:status===404||status===410?'expired':'push_rejected'} }catch{console.warn(JSON.stringify({event:'activation_test',result:'transport_error'}));return {accepted:false,reason:'transport_error'}}
  }
  async status(){const s=await this.ctx.storage.get('v2');return {scheduled:!!(await this.ctx.storage.getAlarm()),weightNextAt:s?.weightDue?new Date(s.weightDue).toISOString():null}}
  async probe(){const due=Date.now()+10000;await this.ctx.storage.transaction(async tx=>{await tx.put('probe',{due,fired:null});await tx.setAlarm(due)});return {due}}
@@ -54,7 +58,7 @@ export class WeightReminder extends DurableObject{
   const current=async()=>{const v=await this.ctx.storage.get('v2');return v?.generation===generation};
   const persist=async(next)=>this.ctx.storage.transaction(async tx=>{const v=await tx.get('v2');if(v?.generation!==generation)return false;await tx.put('v2',s);if(next!==undefined){if(next===null)await tx.deleteAlarm();else await tx.setAlarm(Math.max(Date.now()+1000,next))}return true});
   if(!ready(this.env)){await persist(null);return}
-  let p2;try{p2=await feed(this.env,s.userId)}catch{await persist(now+POLL);return}
+  let p2;try{p2=await feed(this.env,s.userId);console.info(JSON.stringify({event:'notification_feed',result:'ok'}))}catch{await persist(now+POLL);return}
   if(!p2||!p2.subscriptions.length||!p2.training&&!p2.weighing){s.weightDue=null;s.weightSignature=null;await persist(null);return}
   s.ledger=Object.fromEntries(Object.entries(s.ledger||{}).filter(([,t])=>now-t<2*86400000));s.invalid=(s.invalid||[]).filter(x=>p2.subscriptions.some(d=>d.endpoint===x));
   const devices=p2.subscriptions.filter(x=>!s.invalid.includes(x.endpoint));
