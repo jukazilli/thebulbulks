@@ -6,7 +6,7 @@ const Context=createContext(null);
 const tz=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
 const decodeKey=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0));
 const supported=()=>typeof window!=='undefined'&&'Notification'in window&&'serviceWorker'in navigator&&'PushManager'in window;
-async function registration(){const r=await navigator.serviceWorker.getRegistration('/');if(!r?.active)throw Error('O aplicativo ainda está preparando as notificações. Tente novamente.');return r}
+async function registration(){const r=await navigator.serviceWorker.getRegistration('/');if(!r?.active)throw Error('O aplicativo ainda está preparando as notificações. Tente novamente.');if(r.waiting||r.installing)throw Error('Há uma atualização do aplicativo. Feche e reabra antes de ativar as notificações.');return r}
 async function api(id,body){const r=await fetch('/api/notifications',{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Bulbulks-Account':id},cache:'no-store',...(body?{body:JSON.stringify(body)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'Não foi possível atualizar as notificações.');return j}
 const storageKey=id=>'bulbulks:push-choice:'+id;
 function localChoice(id){try{return localStorage.getItem(storageKey(id))}catch{return null}}
