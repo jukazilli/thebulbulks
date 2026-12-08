@@ -37,9 +37,8 @@ async function authorization(endpoint,jwk,subject){
  return 'vapid t='+input+'.'+b64(signature)+', k='+vapidPublicKey(jwk);
 }
 export async function sendPush(subscription,payload,env){
- const s=validateSubscription(subscription),jwk=JSON.parse(env.VAPID_PRIVATE_JWK);
- const [body,auth]=await Promise.all([encryptPush(s,payload),authorization(s.endpoint,jwk,env.VAPID_SUBJECT)]);
- const r=await fetch(s.endpoint,{method:'POST',headers:{Authorization:auth,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'900',Urgency:'normal',Topic:payload.kind==='activation'?'activation-confirmation':payload.kind==='training'?'training-reminder':'weight-reminder'},body,redirect:'error',signal:AbortSignal.timeout(12000)});
- if(r.body)await r.body.cancel();
- return r.status;
+ let s,body,auth;try{ s=validateSubscription(subscription);const jwk=JSON.parse(env.VAPID_PRIVATE_JWK);[body,auth]=await Promise.all([encryptPush(s,payload),authorization(s.endpoint,jwk,env.VAPID_SUBJECT)]);}catch(e){throw Object.assign(new Error('Push preparation failed',{cause:e}),{stage:'crypto'})}
+ let r;try{r=await fetch(s.endpoint,{method:'POST',headers:{Authorization:auth,'Content-Encoding':'aes128gcm','Content-Type':'application/octet-stream',TTL:'900',Urgency:'normal',Topic:payload.kind==='activation'?'activation-confirmation':payload.kind==='training'?'training-reminder':'weight-reminder'},body,redirect:'manual',signal:AbortSignal.timeout(12000)});}catch(e){throw Object.assign(new Error('Push request failed',{cause:e}),{stage:'fetch'})}
+ // Never follow a redirect carrying a device payload or VAPID authorization.
+ const status=r.status;try{await r.body?.cancel()}catch{}return status;
 }
