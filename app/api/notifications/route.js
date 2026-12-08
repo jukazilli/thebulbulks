@@ -31,7 +31,7 @@ export async function POST(req){try{
  let parsed;try{parsed=input.safeParse(JSON.parse(raw))}catch{return reply({error:'Dados inválidos.'},400)}
  if(!parsed.success)return reply({error:'Dados inválidos.'},400);
  const v=parsed.data,sql=neon(process.env.DATABASE_URL);let subscription;
- if(v.action==='test'){const rows=await sql`SELECT 1 FROM notification_devices d JOIN notification_preferences p USING(user_id) WHERE d.user_id=${id} AND d.endpoint=${v.endpoint} AND (p.training OR p.weighing)`;if(!rows.length)return reply({error:'Este aparelho não está inscrito.'},409);return reply(await testNotification(id,v.endpoint))}
+ if(v.action==='test'){const rows=await sql`SELECT d.subscription FROM notification_devices d JOIN notification_preferences p USING(user_id) WHERE d.user_id=${id} AND d.endpoint=${v.endpoint} AND (p.training OR p.weighing)`;if(!rows.length)return reply({error:'Este aparelho não está inscrito.'},409);return reply(await testNotification(id,validateSubscription(rows[0].subscription)))}
  if(v.subscription){try{subscription=validateSubscription(v.subscription)}catch{return reply({error:'Inscrição de notificações inválida.'},400)}}
  if(subscription&&!await notificationServiceReady())return reply({error:'Serviço de notificações ainda indisponível.'},503);
  if(v.action==='preferences'){
