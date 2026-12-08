@@ -9,15 +9,15 @@ self.addEventListener('fetch',e=>{const req=e.request,u=new URL(req.url);if(req.
 
 self.addEventListener('message',e=>{if(e.data?.type!=='WARM_ASSETS'||!Array.isArray(e.data.urls))return;const list=e.data.urls.slice(0,150).filter(s=>typeof s==='string').map(s=>{try{return new URL(s,self.location.origin)}catch{return null}}).filter(u=>u&&isStatic(u));e.waitUntil((async()=>{const c=await caches.open(CACHE);await Promise.allSettled(list.map(async u=>{if(!await c.match(u.href,{ignoreVary:true}))await storeAsset(c,u.href)}))})())});
 
-// Only two locally defined event types; never follow an arbitrary URL from push data.
+// Only locally defined event types; never follow an arbitrary URL from push data.
 self.addEventListener('push',event=>{
- let kind='weight';try{if(event.data?.json()?.kind==='training')kind='training'}catch{}
- const training=kind==='training';
- event.waitUntil(self.registration.showNotification(training?'Lembrete de treino':'Lembrete de peso',{body:training?'Você tem um treino programado.':'Hora de registrar seu peso.',icon:'/icons/icon-192.png',tag:training?'training-reminder':'weight-reminder',data:{kind}}));
+ let kind='weight';try{const k=event.data?.json()?.kind;if(['training','weight','activation'].includes(k))kind=k}catch{}
+ const training=kind==='training',activation=kind==='activation';
+ event.waitUntil(self.registration.showNotification(activation?'The Bulbulks':training?'Lembrete de treino':'Lembrete de peso',{body:activation?'Suas notificações foram ativadas':training?'Você tem um treino programado.':'Hora de registrar seu peso.',icon:'/icons/icon-192.png',tag:activation?'activation-confirmation':training?'training-reminder':'weight-reminder',data:{kind}}));
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();const kind=event.notification.data?.kind;
- if(!['weight','training'].includes(kind))return;
+ if(!['weight','training','activation'].includes(kind))return;
  event.waitUntil((async()=>{
   const target=new URL(kind==='weight'?'/#peso/registrar':'/',self.location.origin).href;
   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
