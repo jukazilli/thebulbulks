@@ -3,20 +3,12 @@ import {neon} from '@neondatabase/serverless';
 import {dayQuery} from '../../../../lib/diet-contracts.mjs';
 import {extraMutation} from '../../../../lib/diet-extra-contracts.mjs';
 import {civilDate,weekday,normalizeFood,normalizeItem,portionNutrients,nutrientKeys} from '../../../../lib/diet-model.mjs';
+import {extraSnapshot as snapshot} from '../../../../lib/diet-extra-server';
 import {scaleSnapshot} from '../../../../lib/diet-consumption.mjs';
 export const dynamic='force-dynamic';
 const reply=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
-async function account(req){const {data}=await auth.getSession();return data?.user?.id===req.headers.get('x-bulbulks-account')?data.user.id:null}
+async function account(req){const {data}=await auth.getSession();const id=data?.user?.id;return id&&id===req.headers.get('x-bulbulks-account')?id:null}
 const query=req=>{const p=new URL(req.url).searchParams;return dayQuery.safeParse({day:p.get('day'),zone:p.get('zone')})};
-async function snapshot(sql,id,day){
- const [targets,recipes,ingredients,entries,items]=await Promise.all([
- sql`SELECT effective_from::text,energy_kcal,protein_g,carbs_g,fat_g FROM diet_targets WHERE user_id=${id} AND effective_from<=${day}::date ORDER BY effective_from DESC LIMIT 1`,
- sql`SELECT id,name,servings,duration_seconds,instructions FROM diet_recipes WHERE user_id=${id} AND NOT archived ORDER BY name`,
- sql`SELECT recipe_id,food_id,quantity,unit FROM diet_recipe_items WHERE user_id=${id} ORDER BY position`,
- sql`SELECT id,meal_id,name,log_date::text FROM diet_consumption WHERE user_id=${id} AND log_date=${day}::date ORDER BY recorded_at,id`,
- sql`SELECT i.* FROM diet_consumption_items i JOIN diet_consumption c ON c.user_id=i.user_id AND c.id=i.consumption_id WHERE i.user_id=${id} AND c.log_date=${day}::date ORDER BY i.position`]);
- return {target:targets[0]?{effective_from:targets[0].effective_from,...Object.fromEntries(nutrientKeys.map(k=>[k,targets[0][k]==null?null:Number(targets[0][k])]))}:null,recipes:recipes.map(r=>({...r,items:ingredients.filter(i=>i.recipe_id===r.id).map(i=>({food_id:i.food_id,quantity:Number(i.quantity),unit:i.unit}))})),entries:entries.map(e=>({...e,items:items.filter(i=>i.consumption_id===e.id).map(normalizeItem)}))};
-}
 export async function GET(req){try{const id=await account(req),q=query(req);if(!id)return reply({error:'Entre novamente.'},401);if(!q.success)return reply({error:'Data inválida.'},400);return reply(await snapshot(neon(process.env.DATABASE_URL),id,q.data.day))}catch(e){console.error('diet extra GET',e.code||e.name);return reply({error:'Não foi possível carregar o diário.'},503)}}
 export async function POST(req){try{
  const origin=req.headers.get('origin');if(origin&&origin!==new URL(req.url).origin)return reply({error:'Origem inválida.'},403);
@@ -31,12 +23,13 @@ export async function POST(req){try{
  if(v.action==='archiveRecipe')await sql`UPDATE diet_recipes SET archived=true WHERE user_id=${id} AND id=${v.id}::uuid`;
  if(v.action==='recipe'||v.action==='consume'){
   const foods=new Map((await sql`SELECT * FROM diet_foods WHERE user_id=${id} AND NOT archived`).map(f=>[f.id,normalizeFood(f)]));
-  let planned=new Map();
+  let planned=new Map(),previous=new Map();
+  if(v.action==='consume'){const rows=await sql`SELECT i.* FROM diet_consumption_items i JOIN diet_consumption c ON c.user_id=i.user_id AND c.id=i.consumption_id WHERE i.user_id=${id} AND c.id=${v.id}::uuid AND c.log_date=${v.date}::date AND c.meal_id IS NOT DISTINCT FROM ${v.mealId}::uuid`;previous=new Map(rows.map(i=>[i.position,normalizeItem(i)]))}
   if(v.action==='consume'&&v.mealId){const rows=await sql`SELECT i.* FROM diet_meal_items i WHERE i.user_id=${id} AND i.meal_id=${v.mealId}::uuid`;planned=new Map(rows.map(i=>[i.id,normalizeItem(i)]))}
   const items=[];
   for(const [position,i] of v.items.entries()){
-   const old=i.snapshotId?planned.get(i.snapshotId):null,f=foods.get(i.foodId);
-   if(i.snapshotId&&(!old||old.food_id!==i.foodId||old.unit!==i.unit))return reply({error:'Ingrediente planejado inválido.'},400);
+   const old=i.previousPosition!==undefined?previous.get(i.previousPosition):i.snapshotId?planned.get(i.snapshotId):null,f=foods.get(i.foodId);
+   if((i.snapshotId||i.previousPosition!==undefined)&&(!old||old.food_id!==i.foodId||old.unit!==i.unit))return reply({error:'Ingrediente planejado inválido.'},400);
    if(!old&&!f)return reply({error:'Alimento indisponível.'},400);
    let n;try{n=old?scaleSnapshot(old,i.quantity):portionNutrients(f,i.quantity,i.unit)}catch{return reply({error:'Confira as quantidades e unidades.'},400)}
    if(Object.values(n).some(x=>x!==null&&x>999999999))return reply({error:'Quantidade nutricional fora do limite.'},400);
@@ -56,6 +49,6 @@ export async function POST(req){try{
     SELECT id FROM saved`]);if(!rows.length)return reply({error:'Refeição ou registro indisponível.'},409)
   }
  }
- if(v.action==='removeConsumption'){await sql.transaction([lock,sql`DELETE FROM diet_consumption WHERE user_id=${id} AND id=${v.id}::uuid AND log_date=${v.date}::date`])}
+ if(v.action==='removeConsumption'){if(v.date>today||v.date!==q.data.day)return reply({error:'Data inválida.'},400);await sql.transaction([lock,sql`WITH removed AS (DELETE FROM diet_consumption WHERE user_id=${id} AND id=${v.id}::uuid AND log_date=${v.date}::date RETURNING meal_id,log_date) UPDATE diet_logs l SET completed=false,recorded_at=now() FROM removed r WHERE l.user_id=${id} AND l.meal_id=r.meal_id AND l.log_date=r.log_date`])}
  return reply(await snapshot(sql,id,q.data.day));
  }catch(e){if(e.code==='23505')return reply({error:'Já existe um registro para esta refeição. Atualize a tela.'},409);console.error('diet extra POST',e.code||e.name);return reply({error:'Não foi possível salvar o diário.'},503)}}
