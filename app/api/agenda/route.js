@@ -25,5 +25,5 @@ export async function PATCH(req){
  if(completed)return reply({error:'Treino já realizado.',item},409);
  }
  return reply({error:'Tente novamente.'},503);
- }catch{return reply({error:'Não foi possível sincronizar o horário.'},500)}
+ }catch(e){if(e?.constraint==='bulbulks_agenda_unique'||e?.code==='23505')return reply({error:'Este horário já está ocupado por outro treino.'},409);return reply({error:'Não foi possível sincronizar o horário.'},500)}
 }
