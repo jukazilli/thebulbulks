@@ -1,35 +1,33 @@
-# Módulo Peso — entrega inicial e próximo passo de notificações
+# Peso e notificações — operação e implantação
 
-## Ativação em ambiente de teste
+## Interface
+- Peso e Dieta no popup; Dieta é destino reservado. Peso tem gráfico, registros, meta e recorrência.
+- Primeiro acesso autenticado: convite para habilitar notificações. O aceite solicita permissão do sistema em um gesto do usuário; recusa fica persistida. No iOS, instalar a PWA na Tela de Início.
+- Perfil → Notificações (abaixo de Integrações): switches independentes Treinos e Pesagem; preferências por conta, inscrições por dispositivo, revogação no logout. Se a pesagem não tem recorrência, oferecer o formulário de configuração sem inventar um horário.
+- Peso → + → Lembrete configura horário e frequência; Perfil é a única tela de ativação/desativação por categoria.
 
-1. Aplicar `migrations/weight-tracking.sql` em uma branch de teste do PostgreSQL; não aplicar automaticamente em produção.
-2. Executar `npm ci`, `npm test` e `npm run build` com o ambiente configurado.
-3. Testar duas contas distintas, registro/edição/exclusão, meta, filtros, pesagem retroativa, menu e layout no iPhone. Confirmar que a timeline e o fluxo de treino permanecem inalterados.
-4. A primeira versão exige conexão para acessar ou alterar pesagens. Não replica dados de peso no armazenamento offline de treinos.
-5. Dieta é apenas um destino reservado. A preferência de lembrete é persistida, mas não representa uma inscrição Push ativa. A API retorna `pushAvailable: false`.
+## Infraestrutura
+- Worker `thebulbulks-notifications`: https://thebulbulks-notifications.aarkivo.workers.dev. Classe SQLite `WeightReminder`, binding `REMINDERS`, migração v1. A versão atual usa /v2/sync e /v2/status (POST com Bearer token e userId). /health é público e não retorna dados pessoais.
+- Código em workers/notifications/index.mjs, workers/notifications/web-push.mjs, lib/weight-recurrence.mjs e lib/training-notification.mjs. No upload REST multipart os imports relativos ../../lib/ apontam para ./ com módulos planos.
+- Neon: `migrations/notification-preferences.sql` executada na branch de validação e na main. A função administrativa do Worker usa a role `bulbulks_notifications_reader`, com SELECT restrito ao schema notification_feed. Não tem acesso de leitura às tabelas originais weight_entries e training_items, não tem escrita e não é neon_superuser.
+- Cloudflare consulta o feed de consentimento e inscrições antes de enviar. Pesagem usa a próxima recorrência; Treinos usa o horário da agenda e reconciliação periódica de cinco minutos por conta optante, sem cron ou processamento agendado na Vercel. Identificador de evento/dispositivo deduplica envios aceitos conhecidos; entrega push não garante exatamente uma vez.
+- Logs e traces habilitados, preview URLs desativadas; mensagem genérica sem peso, nome ou dados do treino. Service Worker usa apenas deep links locais permitidos.
+- Vercel: frontend, APIs de alteração de preferências e registro; não há tarefas agendadas nessa plataforma.
 
-## Notificações (infraestrutura provisionada; envio ainda desabilitado)
+## Estado em 2026-12-08
+- Migração executada em validação e produção; role restrita criada e privilégios verificados.
+- Preview da branch feat/weight-tracking com ambiente Neon separado, build READY no commit 1e954dae319c0b23a4c89a31fd810d774f76bfb6: https://thebulbulks-r55fcxb8k-venezayolmari-8917.vercel.app. npm run build executa os testes do projeto antes do build Next.js.
+- V2 implantada no Worker. VAPID privado gerado e mantido em secret na Cloudflare; URL e VAPID público configurados na Vercel (production).
+- O conector bloqueou a transferência da credencial do Neon para Cloudflare por configuração de segurança. Não houve contorno do bloqueio. `PUSH_ENABLED=false`; nenhuma inscrição ou notificação real criada.
+- A Vercel production ainda não recebeu o código da branch. PR em rascunho, sem merge.
 
-Arquitetura alvo: Cloudflare Worker e Durable Object SQLite por conta, com um alarme para a próxima ocorrência. Reutilizar `lib/weight-recurrence.mjs`, que calcula a próxima ocorrência em UTC a partir do calendário e fuso do usuário. A agenda deve ser reconstruível e versionada, incluindo cancelamentos e alterações, com entregas idempotentes por ocorrência/dispositivo e expiração de notificações antigas.
+## Configuração segura pendente
+1. No console Neon, projeto thebulbulks, branch main, banco neondb, copiar a connection string da role **bulbulks_notifications_reader** (não usar neondb_owner). No painel Cloudflare → Workers & Pages → thebulbulks-notifications → Settings → Variables and Secrets, criar secret `NEON_READ_URL` com essa connection string. Não colar no chat ou Git.
+2. Gerar token aleatório com pelo menos 32 bytes usando um gerenciador de senhas ou `openssl rand -hex 32` localmente. Substituir o secret `INTERNAL_TOKEN` na Cloudflare e adicionar o mesmo valor como variável sensível `NOTIFICATIONS_INTERNAL_TOKEN` em Vercel → thebulbulks → Settings → Environment Variables → Production. Nunca usar prefixo NEXT_PUBLIC_.
+3. Manter `VAPID_PRIVATE_JWK` existente e `VAPID_SUBJECT=https://thebulbulks.vercel.app`. Não rotacionar VAPID após haver inscrições, salvo plano de migração.
+4. Alterar `PUSH_ENABLED` para `true` na Cloudflare e confirmar /health (pushEnabled=true). Confirmar 401 sem credencial em /v2/sync. Testar GET e POST autenticados em /internal/probe (alarme de diagnóstico, não envia notificação); confirmar fired preenchido depois do horário due. Usar token apenas em ambiente seguro.
+5. Validar acesso ao Worker a partir da aplicação, inscrições, dois toggles, rejeição de permissão, remarcação, cancelamento, logout, peso já registrado, dados isolados entre contas e notificações no iPhone instalado. Testar com uma conta de teste. Se falhar, desabilitar PUSH_ENABLED e corrigir.
+6. Após validação, revisar/mesclar PR #1, confirmar build e deploy production. Não considerar envio ativo apenas porque o Worker foi provisionado. O teste de HTTP externo ficou inconclusivo por DNS e restrição de acesso externo do conector.
 
-- API de configuração autenticada pela sessão Neon existente; comunicação servidor-servidor com Worker usando credencial guardada como secret. Não confiar em IDs enviados diretamente pelo cliente. Nenhum cron ou disparo agendado na Vercel.
-- Persistir inscrições por conta e instalação; revogar ao sair da conta ou desativar lembretes. Limpar endpoints expirados (404/410). Validar destinos de push e limitar volume.
-- Para suprimir alertas de um dia com registro, consultar apenas a existência de pesagem na janela local diretamente no Neon com papel de leitura restrito, sem chamar endpoints da Vercel. Avaliar falhas e evitar duplicidade em retries.
-- Configurar chaves VAPID persistentes como secrets; adicionar inscrição Push após ação explícita e handlers `push` e `notificationclick` em `pwa/sw.template.js` sem afetar o cache offline existente. O deep link `/#peso/registrar` já está preparado no frontend. Não incluir peso, identificadores ou outras informações sensíveis no texto exibido.
-- Validar PWA instalada no iOS 16.4+, permissão recusada, dispositivo bloqueado, app fechado, duas instalações, troca de conta, mudança de fuso, alteração e desligamento de recorrência, falha temporária e notificação de teste. Só habilitar o envio na UI após configuração e confirmação do Worker.
-
-O banco e a produção da Vercel não foram modificados. Nenhuma credencial está no Git.
-
-### Infraestrutura provisionada — 2026-12-08
-
-Worker: `thebulbulks-notifications`, URL configurada: https://thebulbulks-notifications.aarkivo.workers.dev
-- Classe e binding SQLite: `WeightReminder` / `REMINDERS`, migração inicial `v1`. Um alarme por conta, sem Cron.
-- Código: `workers/notifications/index.mjs`, `workers/notifications/web-push.mjs`, `lib/weight-recurrence.mjs`. Upload REST multipart com módulos planos: no entrypoint implantado, o import de recorrência aponta para `./weight-recurrence.mjs`.
-- Logs/traces ativos, amostragem 0,1. Preview URLs desativadas.
-- Secrets `INTERNAL_TOKEN` e `VAPID_PRIVATE_JWK` gerados criptograficamente e instalados na Cloudflare. Nunca incluir em Git, logs ou cliente. Na integração, rotacionar o token e armazenar o mesmo novo valor no servidor da aplicação (não no navegador).
-- `PUSH_ENABLED=false`. Antes de habilitar, definir `VAPID_SUBJECT` (contato válido), `NEON_READ_URL` (papel restrito para checagem de existência de registro), configurar inscrição/revogação por dispositivo, integração autenticada de preferências, e validar o fluxo em preview.
-- POST `/v1/configure`: {userId, config, subscriptions}; POST `/v1/status` e `/v1/cancel`: {userId}; GET `/v1/public-key`. Todas exigem Bearer token de servidor. GET `/health` retorna apenas estado operacional. GET/POST `/internal/probe` autenticados para testar alarme isolado sem envio.
-- A configuração é rejeitada se envio ainda estiver desabilitado ou se a regra de supressão exigir banco ainda não configurado. Não considerar preferências de lembrete do app como notificações ativas.
-- Transporte RFC 8291/8292 implementado com Web Crypto, endpoints de push restritos, expirados removidos, tentativas limitadas e proteção contra duplicação de envios aceitos conhecidos. Push não garante entrega exatamente uma vez.
-- Service Worker existente recebeu handlers de notificação e deep link, ainda não publicado. O registro de inscrições e a API de integração da aplicação continuam pendentes.
-- Verificações no ambiente de execução da ferramenta Cloudflare: round-trip de criptografia/decriptação, assinatura VAPID, rejeição de quatro destinos inseguros, cálculo de próxima ocorrência. Nenhum push enviado. A API confirmou criação, bindings, secrets e subdomínio; a resolução DNS externa falhou no ambiente de teste. Health, autenticação HTTP e alarmes em runtime ainda precisam de teste.
+## Testes
+Os testes do projeto incluem pesos decimais, filtro histórico, calendário e recorrência com fuso, horário de verão, agenda de treinos remarcada/cancelada e supressão de treino concluído. O build preview READY confirma a execução do script de testes. Validação criptográfica Web Push e assinatura VAPID da etapa anterior passou sem enviar notificações reais. O fluxo de ponta a ponta em um telefone ainda não foi testado.
