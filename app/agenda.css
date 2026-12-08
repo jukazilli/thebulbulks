@@ -58,3 +58,5 @@ main.minimal-main{background:#101114;display:flex;flex-direction:column}.minimal
 
 /* Three actions: two ordinary tiles, full-width destructive tile. */
 .workout-sheet .sheet-grid[data-count="3"] button[data-action="remove"]:last-child{grid-column:1/-1;min-height:64px;flex-direction:row}.workout-sheet button[data-action="finish"]{background:#26394f;color:#a9ccff}.workout-sheet button[data-action="finish"] .sheet-icon{color:#a9ccff}
+
+.agenda-resume{margin-bottom:12px;justify-content:flex-start;min-height:44px}.agenda-resume svg:last-child{margin-left:auto}
