@@ -12,3 +12,5 @@
 @media(max-width:350px){.diet-tabs button{font-size:12px}.diet-price{font-size:11px}}
 
 .diet-settings-toggle{margin:24px 0 12px;display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;background:transparent;border-top:1px solid var(--diet-line);border-radius:0;color:#b9c0cc;text-align:left}.diet-settings-toggle span{flex:1}.diet-budget-note{display:block;margin:-4px 0 12px}
+
+.diet-recipe-insert{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;padding:12px 0;border-top:1px solid var(--diet-line)}.diet-recipe-insert>button,.diet-recipe-insert>small{grid-column:1/-1}.diet-form textarea{width:100%;min-width:0;resize:vertical;font-size:16px;background:#252932;color:#f5f7fa;border:1px solid var(--diet-line);border-radius:12px;padding:12px;font-family:inherit}
