@@ -9,8 +9,8 @@ const supported=()=>typeof window!=='undefined'&&'Notification'in window&&'servi
 async function registration(){const r=await navigator.serviceWorker.getRegistration('/');if(!r?.active)throw Error('O aplicativo ainda está preparando as notificações. Tente novamente.');return r}
 async function api(id,body){const r=await fetch('/api/notifications',{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-Bulbulks-Account':id},cache:'no-store',...(body?{body:JSON.stringify(body)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'Não foi possível atualizar as notificações.');return j}
 const storageKey=id=>'bulbulks:push-choice:'+id;
-function locallyChosen(id){try{return localStorage.getItem(storageKey(id))==='1'}catch{return false}}
-function remember(id){try{localStorage.setItem(storageKey(id),'1')}catch{}}
+function localChoice(id){try{return localStorage.getItem(storageKey(id))}catch{return null}}
+function remember(id,choice){try{localStorage.setItem(storageKey(id),choice)}catch{}}
 async function subscribe(publicKey,pwa){
  if(pwa.ios&&!pwa.installed)throw Error('No iPhone, adicione o aplicativo à Tela de Início e abra por lá para ativar as notificações.');
  if(!supported())throw Error('Este dispositivo ainda não oferece suporte a notificações.');
@@ -37,12 +37,12 @@ export function NotificationsProvider({userId,verified,pwa,children}){
  const lock=useRef(false),active=useRef(true);
  useEffect(()=>{active.current=true;return()=>{active.current=false}},[]);
  const reload=useCallback(async()=>{
-  if(!verified||!navigator.onLine)return;
+  if(!verified||!navigator.onLine||lock.current)return;
   try{
-   const d=await api(userId);if(!active.current)return;setData(d);
+   const d=await api(userId);if(!active.current||lock.current)return;setData(d);
    let sub=null;try{if(supported())sub=await (await navigator.serviceWorker.getRegistration('/'))?.pushManager?.getSubscription()}catch{}
-   const permitted=!!sub&&Notification.permission==='granted';setLocal(permitted);
-   if(!d.preferences.prompted||(!locallyChosen(userId)&&(d.preferences.training||d.preferences.weighing)&&!permitted))setShow(true);
+   const choice=localChoice(userId),permitted=!!sub&&Notification.permission==='granted'&&choice==='yes';setLocal(permitted);
+   if(!d.preferences.prompted||((d.preferences.training||d.preferences.weighing)&&!permitted&&choice!=='no'))setShow(true);
    if(permitted&&(d.preferences.training||d.preferences.weighing)&&d.available){try{const updated=await api(userId,{action:'attach',timezone:tz(),subscription:sub.toJSON()});if(active.current){setData(updated);setSyncPending(updated.synced===false)}}catch{if(active.current)setSyncPending(true)}}
   }catch(e){if(active.current)setError(e.message)}
  },[userId,verified]);
@@ -54,7 +54,8 @@ export function NotificationsProvider({userId,verified,pwa,children}){
  function savePreferences(training,weighing,ask=false){return act(async()=>{
   if(!verified||!navigator.onLine)throw Error('Conecte-se à internet para alterar as notificações.');
   let subscription=null;
-  if(training||weighing){
+  const enabling=ask||training&&!data?.preferences.training||weighing&&!data?.preferences.weighing;
+  if(enabling&&(training||weighing)){
    if(!data?.available||!data.publicKey)throw Error('Serviço de notificações ainda indisponível.');
    if(ask||!local)subscription=await subscribe(data.publicKey,pwa);
   }
@@ -62,14 +63,14 @@ export function NotificationsProvider({userId,verified,pwa,children}){
   setData(d);setSyncPending(d.synced===false&&(training||weighing));
   if(subscription)setLocal(true);
   if(!training&&!weighing){try{await (await (await navigator.serviceWorker.getRegistration('/'))?.pushManager?.getSubscription())?.unsubscribe()}catch{}setLocal(false)}
-  remember(userId);setShow(false);
+  if(subscription||local&&(training||weighing))remember(userId,'yes');else if(!training&&!weighing)remember(userId,'no');setShow(false);
  })}
  function chooseYes(){const p=data?.preferences;return savePreferences(p?.prompted?p.training:true,p?.prompted?p.weighing:true,true)}
- function chooseNo(){if(data?.preferences.prompted){remember(userId);setShow(false);setError('');return}return savePreferences(false,false)}
+ function chooseNo(){if(data?.preferences.prompted){remember(userId,'no');setShow(false);setError('');return}return savePreferences(false,false)}
  function attach(){return act(async()=>{
   if(!data?.available||!data.publicKey)throw Error('Serviço de notificações ainda indisponível.');
   const sub=await subscribe(data.publicKey,pwa);
-  const d=await api(userId,{action:'attach',timezone:tz(),subscription:sub.toJSON()});setData(d);setLocal(true);setSyncPending(d.synced===false);remember(userId);setShow(false)
+  const d=await api(userId,{action:'attach',timezone:tz(),subscription:sub.toJSON()});setData(d);setLocal(true);setSyncPending(d.synced===false);remember(userId,'yes');setShow(false)
  })}
  const value={data,busy,error,local,syncPending,savePreferences,attach,reload,clearError:()=>setError('')};
  return <Context.Provider value={value}>{children}{verified&&data&&show&&<Consent busy={busy} error={error} onYes={chooseYes} onNo={chooseNo} available={data.available}/>}</Context.Provider>
