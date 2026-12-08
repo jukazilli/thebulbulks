@@ -19,8 +19,8 @@ async function query(env,query,params){
  if(!['postgres:','postgresql:'].includes(u.protocol)||!/^ep-[a-z0-9-]+\.[a-z0-9.-]+\.neon\.tech$/.test(u.hostname))throw Error('Unexpected database provider');
  // Match the Neon serverless driver's fetchEndpoint: regional api host, not the PostgreSQL endpoint host.
  const endpoint='https://'+u.hostname.replace(/^[^.]+\./,'api.')+'/sql';
- let r;try{r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Neon-Connection-String':connection,'Neon-Array-Mode':'false','Neon-Raw-Text-Output':'true'},body:JSON.stringify({query,params}),redirect:'error',signal:AbortSignal.timeout(10000)})}catch(e){console.warn(JSON.stringify({event:'neon_http_failure',kind:e?.name==='TimeoutError'?'timeout':'network'}));throw Error('Database unavailable')}
- if(!r.ok){console.warn(JSON.stringify({event:'neon_http_failure',status:r.status}));await r.body?.cancel();throw Error('Database unavailable')}
+ let r;try{r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Neon-Connection-String':connection,'Neon-Array-Mode':'false','Neon-Raw-Text-Output':'true'},body:JSON.stringify({query,params}),redirect:'manual',signal:AbortSignal.timeout(10000)})}catch(e){console.warn(JSON.stringify({event:'neon_http_failure',kind:e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':'network',errorType:e?.name||'Error'}));throw Error('Database unavailable')}
+ if(!r.ok){console.warn(JSON.stringify({event:'neon_http_failure',status:r.status,kind:r.status>=300&&r.status<400?'redirect_blocked':'http'}));await r.body?.cancel();throw Error('Database unavailable')}
  const j=await r.json();if(!Array.isArray(j.rows))throw Error('Invalid database response');return j.rows;
 }
 const POLL=5*60000,GRACE=15*60000;
@@ -47,7 +47,7 @@ export class WeightReminder extends DurableObject{
   const hash=await crypto.subtle.digest('SHA-256',encoder.encode(endpoint));const key='test:'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   const reserved=await this.ctx.storage.transaction(async tx=>{const last=await tx.get(key);if(last&&Date.now()-last<30000)return false;await tx.put(key,Date.now());return true});
   if(!reserved)return {accepted:false,reason:'rate_limit'};
-  try{const status=await sendPush(device,{kind:'activation'},this.env);console.info(JSON.stringify({event:'activation_test',status}));return {accepted:status>=200&&status<300,reason:status>=200&&status<300?null:status===404||status===410?'expired':'push_rejected'} }catch{console.warn(JSON.stringify({event:'activation_test',result:'transport_error'}));return {accepted:false,reason:'transport_error'}}
+  try{const status=await sendPush(device,{kind:'activation'},this.env);console.info(JSON.stringify({event:'activation_test',status}));return {accepted:status>=200&&status<300,reason:status>=200&&status<300?null:status===404||status===410?'expired':'push_rejected'} }catch(e){console.warn(JSON.stringify({event:'activation_test',result:'transport_error',stage:e?.stage||'unknown',errorType:e?.cause?.name||e?.name||'Error'}));return {accepted:false,reason:'transport_error'}}
  }
  async status(){const s=await this.ctx.storage.get('v2');return {scheduled:!!(await this.ctx.storage.getAlarm()),weightNextAt:s?.weightDue?new Date(s.weightDue).toISOString():null}}
  async probe(){const due=Date.now()+10000;await this.ctx.storage.transaction(async tx=>{await tx.put('probe',{due,fired:null});await tx.setAlarm(due)});return {due}}
