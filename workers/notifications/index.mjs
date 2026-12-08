@@ -38,11 +38,12 @@ export class WeightReminder extends DurableObject{
   // Reconciliation does not replace an existing due occurrence or delivery ledger.
   state.userId=userId;state.generation=crypto.randomUUID();
   await this.ctx.storage.transaction(async tx=>{await tx.put('v2',state);await tx.setAlarm(Date.now()+1000)});
-  return {queued:true};
+  return {queued:true,databaseReady:state.databaseReady===true};
  }
- async testActivation(userId,endpoint){
-  let p;try{p=await feed(this.env,userId)}catch{console.warn(JSON.stringify({event:'activation_test',result:'database_unavailable'}));return {accepted:false,reason:'database_unavailable'}}const device=p?.subscriptions.find(d=>d.endpoint===endpoint);
-  if(!device||!(p.training||p.weighing))return {accepted:false,reason:'not_registered'};
+ async testActivation(userId,endpoint,verifiedDevice=null){
+  // This optional subscription is supplied only by the authenticated application server after its own DB ownership and consent check. Never accept it from a browser directly.
+  let device;if(verifiedDevice){try{device=validateSubscription(verifiedDevice)}catch{return {accepted:false,reason:'not_registered'}}if(device.endpoint!==endpoint)return {accepted:false,reason:'not_registered'};}
+  else{let p;try{p=await feed(this.env,userId)}catch{console.warn(JSON.stringify({event:'activation_test',result:'database_unavailable'}));return {accepted:false,reason:'database_unavailable'}}device=p?.subscriptions.find(d=>d.endpoint===endpoint);if(!device||!(p.training||p.weighing))return {accepted:false,reason:'not_registered'}; }
   const hash=await crypto.subtle.digest('SHA-256',encoder.encode(endpoint));const key='test:'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
   const reserved=await this.ctx.storage.transaction(async tx=>{const last=await tx.get(key);if(last&&Date.now()-last<30000)return false;await tx.put(key,Date.now());return true});
   if(!reserved)return {accepted:false,reason:'rate_limit'};
@@ -58,7 +59,7 @@ export class WeightReminder extends DurableObject{
   const current=async()=>{const v=await this.ctx.storage.get('v2');return v?.generation===generation};
   const persist=async(next)=>this.ctx.storage.transaction(async tx=>{const v=await tx.get('v2');if(v?.generation!==generation)return false;await tx.put('v2',s);if(next!==undefined){if(next===null)await tx.deleteAlarm();else await tx.setAlarm(Math.max(Date.now()+1000,next))}return true});
   if(!ready(this.env)){await persist(null);return}
-  let p2;try{p2=await feed(this.env,s.userId);console.info(JSON.stringify({event:'notification_feed',result:'ok'}))}catch{await persist(now+POLL);return}
+  let p2;try{p2=await feed(this.env,s.userId);s.databaseReady=true;console.info(JSON.stringify({event:'notification_feed',result:'ok'}))}catch{s.databaseReady=false;await persist(now+POLL);return}
   if(!p2||!p2.subscriptions.length||!p2.training&&!p2.weighing){s.weightDue=null;s.weightSignature=null;await persist(null);return}
   s.ledger=Object.fromEntries(Object.entries(s.ledger||{}).filter(([,t])=>now-t<2*86400000));s.invalid=(s.invalid||[]).filter(x=>p2.subscriptions.some(d=>d.endpoint===x));
   const devices=p2.subscriptions.filter(x=>!s.invalid.includes(x.endpoint));
@@ -122,7 +123,7 @@ export default {async fetch(req,env){
   const reader=req.body?.getReader();if(!reader)return reply({error:'Missing body'},400);const decoder=new TextDecoder();let raw='',size=0;for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>4096){await reader.cancel();return reply({error:'Too large'},413)}raw+=decoder.decode(value,{stream:true})}raw+=decoder.decode();
   const b=JSON.parse(raw);if(typeof b.userId!=='string'||!b.userId||b.userId.length>200)return reply({error:'Invalid account'},400);
   const stub=env.REMINDERS.getByName('account:'+b.userId);
-  if(path==='/v2/test'){if(typeof b.endpoint!=='string'||b.endpoint.length>2048)return reply({error:'Invalid device'},400);return reply(await stub.testActivation(b.userId,b.endpoint))}
+  if(path==='/v2/test'){const endpoint=b.subscription?.endpoint??b.endpoint;if(typeof endpoint!=='string'||endpoint.length>2048)return reply({error:'Invalid device'},400);return reply(await stub.testActivation(b.userId,endpoint,b.subscription??null))}
   return reply(path==='/v2/sync'?await stub.sync(b.userId):await stub.status());
  }catch{return reply({error:'Service unavailable'},503)}
 }};
