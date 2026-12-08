@@ -73,3 +73,16 @@ main.execution-main{padding-top:0;padding-bottom:calc(28px + env(safe-area-inset
 
 /* Rest values stay readable in the same column, with a 44px touch target. */
 .row-rest{color:#b9c0cc;font-size:14px;border:1px solid #414955;background:#1b1e24;letter-spacing:-.35px}.row-rest.is-running{border-color:#526b89;background:#26394f;color:#a9ccff}.rest-editor{padding:8px 0 16px;text-align:center}.rest-editor input.rest-editor-input{max-width:184px;margin:auto;text-align:center;font-size:26px!important;min-height:54px;font-variant-numeric:tabular-nums;letter-spacing:1px}.rest-editor .error{display:block}.row-rest span{white-space:nowrap}
+
+/* Workout actions live in one fixed footer, respecting the home indicator. */
+main.execution-main{padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(100px + env(safe-area-inset-bottom));scroll-padding-top:calc(12px + env(safe-area-inset-top));scroll-padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+.execution-actions-footer{position:fixed;inset:auto 0 0;margin:0 auto;max-width:660px;width:100%;z-index:5;background:#101114;padding:12px max(16px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));border-top:1px solid #30343d}
+.execution-actions-footer .primary{min-height:48px;font-size:16px}
+.execution-actions-footer[data-keyboard]{display:none}
+.execution-main .notice{top:env(safe-area-inset-top)}
+.execution-main .execution-row input{scroll-margin-block:20px 110px}
+.exercise-description-copy{color:#b9c0cc;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}
+.exercise-description-form{padding:0 0 8px}.exercise-description-form label{margin:12px 0}
+.exercise-description-form textarea,.exercise-description-input{font:inherit;color:#f5f7fa;width:100%;min-width:0;max-width:100%;background:#24272e;border:1px solid #778396;padding:10px;min-height:88px;resize:vertical;line-height:1.5;border-radius:8px}
+.exercise-description-form textarea:focus-visible,.exercise-description-input:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+.exercise-description-form .primary{margin-top:8px}
