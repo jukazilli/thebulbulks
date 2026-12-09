@@ -34,7 +34,7 @@ export async function POST(req){try{
  const batches=weeks.flatMap(w=>[0,1].map(slot=>({id:uid(),week:w,slot,name:slot?'Preparo de quarta-feira':'Preparo de domingo',prep_date:addDays(w,slot?2:-1),covers_from:addDays(w,slot?3:0),covers_to:addDays(w,slot?6:2)})));
  const tasks=batches.flatMap(b=>legacyTasks(b.week,b.slot).map(t=>({...t,id:uid(),batch_id:b.id,completed:checks.get(b.week+'|batch|'+b.slot+'-'+t.index)===true})));
  const portions=batches.flatMap(b=>{const counts=new Map();for(let date=b.covers_from;date<=b.covers_to;date=addDays(date,1)){const p=versions[date>=V2?1:0];for(const m of p.meals.filter(m=>m.name==='Almoço'||m.name==='Jantar'))counts.set(m.id,(counts.get(m.id)||0)+1)}
- return [...counts].map(([meal_id,portions])=>{const m=mealRows.find(m=>m.id===meal_id);return {id:uid(),batch_id:b.id,meal_id,name:m.name,portions,ingredients:itemRows.filter(i=>i.meal_id===meal_id).map(i=>({food_id:i.food_id,name:i.food_name,quantity:i.quantity,unit:i.unit}))}})});
+ return [...counts].map(([meal_id,portions])=>{const m=mealRows.find(m=>m.id===meal_id);return {id:uid(),batch_id:b.id,meal_id,name:m.name,portions,assembled:0,ingredients:itemRows.filter(i=>i.meal_id===meal_id).map(i=>({food_id:i.food_id,name:i.food_name,quantity:i.quantity,unit:i.unit,batch_prepared:catalog.find(f=>f.id===i.food_id)?.batch===true}))}})});
  const recipe=uid(),importId=uid();
  // Claim import once; failed constraints roll back every write. Gate every write through marker and existing-data guard.
  const [,claim]=await sql.transaction([
