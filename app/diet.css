@@ -130,3 +130,10 @@
  .diet-daily-bento .diet-metric { padding: 8px 6px; }
  .diet-daily-bento .diet-metric small { font-size: 10px; }
 }
+
+.diet-picker { min-width: 0; }
+.diet-picker .diet-search { margin: 0 0 8px; }
+.diet-picker .diet-planning-link { min-height: 48px; overflow-wrap: anywhere; }
+.diet-picker .diet-form { padding: 8px 0; }
+.diet-picker .diet-form > .line { flex-wrap: wrap; }
+.diet-picker .diet-form > small { line-height: 1.45; }

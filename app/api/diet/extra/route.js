@@ -4,7 +4,7 @@ import {dayQuery} from '../../../../lib/diet-contracts.mjs';
 import {extraMutation} from '../../../../lib/diet-extra-contracts.mjs';
 import {civilDate,weekday,normalizeFood,normalizeItem,portionNutrients,nutrientKeys} from '../../../../lib/diet-model.mjs';
 import {extraSnapshot as snapshot} from '../../../../lib/diet-extra-server';
-import {scaleSnapshot} from '../../../../lib/diet-consumption.mjs';
+import {scaleSnapshot,recipePortion} from '../../../../lib/diet-consumption.mjs';
 export const dynamic='force-dynamic';
 const reply=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'private, no-store'}});
 async function account(req){const {data}=await auth.getSession();const id=data?.user?.id;return id&&id===req.headers.get('x-bulbulks-account')?id:null}
@@ -41,9 +41,27 @@ export async function POST(req){try{
    sql`INSERT INTO diet_recipe_items(user_id,recipe_id,position,food_id,quantity,unit) SELECT ${id},${v.id}::uuid,x.position,x.food_id,x.quantity,x.unit FROM jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(position int,food_id uuid,quantity numeric,unit text)`]);
   else{
    if(v.date>today||v.date!==q.data.day)return reply({error:'Selecione uma data válida de consumo.'},400);
+   let recipeInfo=null;
+   if(v.recipe){
+    const [saved]=await sql`SELECT recipe_info FROM diet_consumption WHERE user_id=${id} AND id=${v.id}::uuid AND log_date=${v.date}::date`;
+    const prior=saved?.recipe_info;
+    if(prior?.id===v.recipe.id&&v.items.every(item=>item.previousPosition!==undefined)){
+     const factor=v.recipe.servings/prior.servings;
+     if(v.items.length!==previous.size||v.items.some(item=>Math.abs(item.quantity-previous.get(item.previousPosition).quantity*factor)>0.001))return reply({error:'Confira as porções da receita.'},400);
+     recipeInfo={...prior,servings:v.recipe.servings};
+    }else{
+     const [recipe]=await sql`SELECT id,name,servings FROM diet_recipes WHERE user_id=${id} AND id=${v.recipe.id}::uuid AND NOT archived`;
+     if(!recipe)return reply({error:'Receita indisponível.'},400);
+     recipe.items=await sql`SELECT food_id,quantity,unit FROM diet_recipe_items WHERE user_id=${id} AND recipe_id=${recipe.id}::uuid ORDER BY position`;
+     let expected;
+     try{expected=recipePortion({...recipe,items:recipe.items.map(item=>({...item,quantity:Number(item.quantity)}))},v.recipe.servings)}catch{return reply({error:'Confira as porções da receita.'},400)}
+     if(expected.length!==v.items.length||expected.some((item,index)=>item.foodId!==v.items[index].foodId||item.unit!==v.items[index].unit||item.quantity!==v.items[index].quantity))return reply({error:'A receita mudou. Selecione-a novamente.'},409);
+     recipeInfo={id:recipe.id,name:recipe.name,servings:v.recipe.servings};
+    }
+   }
    // A single statement gates all writes on membership of the scheduled meal and immutable entry identity.
    const [,rows]=await sql.transaction([lock,sql`WITH eligible AS (SELECT 1 WHERE ${v.mealId}::uuid IS NULL OR EXISTS(SELECT 1 FROM diet_meals WHERE user_id=${id} AND id=${v.mealId}::uuid AND version_id=(SELECT version_id FROM diet_schedule WHERE user_id=${id} AND weekday=${weekday(v.date)} AND effective_from<=${v.date}::date ORDER BY effective_from DESC LIMIT 1))),
-    saved AS (INSERT INTO diet_consumption(user_id,id,meal_id,log_date,name) SELECT ${id},${v.id}::uuid,${v.mealId}::uuid,${v.date}::date,${v.name} FROM eligible ON CONFLICT(user_id,id) DO UPDATE SET name=EXCLUDED.name,recorded_at=now() WHERE diet_consumption.log_date=EXCLUDED.log_date AND diet_consumption.meal_id IS NOT DISTINCT FROM EXCLUDED.meal_id RETURNING id),
+    saved AS (INSERT INTO diet_consumption(user_id,id,meal_id,log_date,name,recipe_info) SELECT ${id},${v.id}::uuid,${v.mealId}::uuid,${v.date}::date,${recipeInfo?JSON.stringify(recipeInfo):null}::jsonb FROM eligible ON CONFLICT(user_id,id) DO UPDATE SET name=EXCLUDED.name,recipe_info=EXCLUDED.recipe_info,recorded_at=now() WHERE diet_consumption.log_date=EXCLUDED.log_date AND diet_consumption.meal_id IS NOT DISTINCT FROM EXCLUDED.meal_id RETURNING id),
     removed AS (DELETE FROM diet_consumption_items WHERE user_id=${id} AND consumption_id IN (SELECT id FROM saved) AND position NOT IN (SELECT x.position FROM jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(position int))),
     written AS (INSERT INTO diet_consumption_items(user_id,consumption_id,position,food_id,food_name,quantity,unit,energy_kcal,protein_g,carbs_g,fat_g) SELECT ${id},s.id,x.position,x.food_id,x.food_name,x.quantity,x.unit,x.energy_kcal,x.protein_g,x.carbs_g,x.fat_g FROM saved s CROSS JOIN jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(position int,food_id uuid,food_name text,quantity numeric,unit text,energy_kcal numeric,protein_g numeric,carbs_g numeric,fat_g numeric) ON CONFLICT(user_id,consumption_id,position) DO UPDATE SET food_id=EXCLUDED.food_id,food_name=EXCLUDED.food_name,quantity=EXCLUDED.quantity,unit=EXCLUDED.unit,energy_kcal=EXCLUDED.energy_kcal,protein_g=EXCLUDED.protein_g,carbs_g=EXCLUDED.carbs_g,fat_g=EXCLUDED.fat_g RETURNING consumption_id)
     SELECT id FROM saved`]);if(!rows.length)return reply({error:'Refeição ou registro indisponível.'},409)

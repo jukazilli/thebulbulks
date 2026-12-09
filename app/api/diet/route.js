@@ -1,6 +1,5 @@
 import {auth} from '../../../lib/auth';
 import {neon} from '@neondatabase/serverless';
-import {catalogFood} from '../../../lib/diet-food-catalog.mjs';
 import {extraSnapshot} from '../../../lib/diet-extra-server';
 import {dayQuery,mutationSchema} from '../../../lib/diet-contracts.mjs';
 import {civilDate,weekday,monday,addDays,normalizeFood,normalizeItem,portionNutrients} from '../../../lib/diet-model.mjs';
@@ -20,15 +19,16 @@ async function versionDetails(sql,id,version){
 }
 async function snapshot(sql,id,q){
  const week=monday(q.day);
- const [foods,plans,scheduled,logs]=await Promise.all([
- sql`SELECT id,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source,archived FROM diet_foods WHERE user_id=${id} ORDER BY archived,name`,
+ const [foods,plans,scheduled,logs,catalog]=await Promise.all([
+ sql`SELECT id,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source,archived,catalog_key,category,measures FROM diet_foods WHERE user_id=${id} ORDER BY archived,name`,
  sql`SELECT DISTINCT ON (plan_id) id,plan_id,name,effective_from::text FROM diet_plan_versions WHERE user_id=${id} ORDER BY plan_id,effective_from DESC`,
  sql`SELECT version_id FROM diet_schedule WHERE user_id=${id} AND weekday=${weekday(q.day)} AND effective_from<=${q.day}::date ORDER BY effective_from DESC LIMIT 1`,
- sql`SELECT meal_id,log_date::text,completed,sync_revision FROM diet_logs WHERE user_id=${id} AND log_date BETWEEN ${week}::date AND ${addDays(week,6)}::date`]);
+ sql`SELECT meal_id,log_date::text,completed,sync_revision FROM diet_logs WHERE user_id=${id} AND log_date BETWEEN ${week}::date AND ${addDays(week,6)}::date`,
+ sql`SELECT id,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source,catalog_key,category,measures FROM diet_foods WHERE user_id='diet-catalog' AND NOT archived ORDER BY name`]);
  const current=await versionDetails(sql,id,scheduled[0]?.version_id);
  const editing=q.version?await versionDetails(sql,id,q.version):null;
  const weights=await sql`SELECT weight_grams,measured_at FROM weight_entries WHERE user_id=${id} AND measured_at < (${addDays(q.day,1)}::date::timestamp AT TIME ZONE ${q.zone}) ORDER BY measured_at DESC,id DESC LIMIT 1`;
- return {day:q.day,week,foods:foods.map(normalizeFood),plans,current,editing,logs,weight:weights[0]?{grams:Number(weights[0].weight_grams),date:civilDate(new Date(weights[0].measured_at),q.zone)}:null,...await extraSnapshot(sql,id,q.day)};
+ return {day:q.day,week,foods:foods.map(normalizeFood),catalog:catalog.map(normalizeFood),plans,current,editing,logs,weight:weights[0]?{grams:Number(weights[0].weight_grams),date:civilDate(new Date(weights[0].measured_at),q.zone)}:null,...await extraSnapshot(sql,id,q.day)};
 }
 export async function GET(req){try{const a=await account(req);if(a.error)return a.error;const q=query(req);if(!q.success)return reply({error:'Data ou fuso inválido.'},400);return reply(await snapshot(neon(process.env.DATABASE_URL),a.id,q.data))}catch(e){console.error('diet GET',e.code||e.name);return reply({error:'Não foi possível carregar a dieta.'},503)}}
 export async function POST(req){try{
@@ -38,14 +38,30 @@ export async function POST(req){try{
  let parsed;try{parsed=mutationSchema.safeParse(JSON.parse(raw))}catch{return reply({error:'Dados inválidos.'},400)}
  if(!parsed.success)return reply({error:'Confira os campos informados.'},400);
  const v=parsed.data,sql=neon(process.env.DATABASE_URL),today=civilDate(new Date(),q.data.zone);
- if(v.action==='food'){const f=v.food;await sql`INSERT INTO diet_foods(user_id,id,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source) VALUES(${id},${f.id}::uuid,${f.name},${f.preparation},${f.basis_unit},${f.basis_quantity},${f.energy_kcal},${f.protein_g},${f.carbs_g},${f.fat_g},${f.source}) ON CONFLICT(user_id,id) DO UPDATE SET name=EXCLUDED.name,preparation=EXCLUDED.preparation,basis_unit=EXCLUDED.basis_unit,basis_quantity=EXCLUDED.basis_quantity,energy_kcal=EXCLUDED.energy_kcal,protein_g=EXCLUDED.protein_g,carbs_g=EXCLUDED.carbs_g,fat_g=EXCLUDED.fat_g,source=EXCLUDED.source,archived=false,updated_at=now()`}
+ let selectedFoodId=null;
+ if(v.action==='food'){
+  const f=v.food;
+  const duplicate=await sql`SELECT id FROM diet_foods WHERE user_id=${id} AND NOT archived AND id<>${f.id}::uuid AND lower(btrim(name))=lower(btrim(${f.name})) AND preparation=${f.preparation}`;
+  if(duplicate.length)return reply({error:'Este alimento já está cadastrado. Selecione o existente ou informe a marca.'},409);
+  await sql`INSERT INTO diet_foods(user_id,id,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source,measures)
+  VALUES(${id},${f.id}::uuid,${f.name},${f.preparation},${f.basis_unit},${f.basis_quantity},${f.energy_kcal},${f.protein_g},${f.carbs_g},${f.fat_g},${f.source},${JSON.stringify(f.measures??{})}::jsonb)
+  ON CONFLICT(user_id,id) DO UPDATE SET name=EXCLUDED.name,preparation=EXCLUDED.preparation,basis_unit=EXCLUDED.basis_unit,basis_quantity=EXCLUDED.basis_quantity,energy_kcal=EXCLUDED.energy_kcal,protein_g=EXCLUDED.protein_g,carbs_g=EXCLUDED.carbs_g,fat_g=EXCLUDED.fat_g,source=EXCLUDED.source,measures=CASE WHEN ${f.measures===undefined} AND diet_foods.basis_unit=EXCLUDED.basis_unit THEN diet_foods.measures ELSE EXCLUDED.measures END,archived=false,updated_at=now()`;
+  selectedFoodId=f.id;
+ }
  if(v.action==='catalogFood'){
-  const food=catalogFood(v.id,v.measure);
-  if(!food)return reply({error:'Alimento ou medida indisponível.'},400);
-  const {id:foodId,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source}=food;
-  await sql`INSERT INTO diet_foods(user_id,id,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source)
-   VALUES(${id},${foodId}::uuid,${name},${preparation},${basis_unit},${basis_quantity},${energy_kcal},${protein_g},${carbs_g},${fat_g},${source})
-   ON CONFLICT(user_id,id) DO UPDATE SET archived=false,updated_at=now() WHERE diet_foods.archived`;
+  const [food]=await sql`SELECT id FROM diet_foods WHERE user_id='diet-catalog' AND catalog_key=${v.id} AND NOT archived`;
+  if(!food)return reply({error:'Alimento indisponível.'},400);
+  let [saved]=await sql`INSERT INTO diet_foods(user_id,id,catalog_key,category,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source,measures)
+   SELECT ${id},id,catalog_key,category,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source,measures FROM diet_foods WHERE user_id='diet-catalog' AND catalog_key=${v.id}
+   ON CONFLICT DO NOTHING RETURNING id`;
+  if(!saved)[saved]=await sql`UPDATE diet_foods d SET archived=false
+   FROM diet_foods c WHERE d.user_id=${id} AND c.user_id='diet-catalog' AND c.catalog_key=${v.id}
+   AND (d.catalog_key=c.catalog_key OR (NOT d.archived AND lower(btrim(d.name))=lower(btrim(c.name)) AND d.preparation=c.preparation))
+   AND d.id=(SELECT x.id FROM diet_foods x WHERE x.user_id=${id}
+    AND (x.catalog_key=c.catalog_key OR (NOT x.archived AND lower(btrim(x.name))=lower(btrim(c.name)) AND x.preparation=c.preparation))
+    ORDER BY (x.catalog_key IS NOT NULL) DESC,x.id LIMIT 1) RETURNING d.id`;
+  if(!saved)return reply({error:'Alimento já cadastrado com outra identificação.'},409);
+  selectedFoodId=saved.id;
  }
  if(v.action==='archiveFood')await sql`UPDATE diet_foods SET archived=true,updated_at=now() WHERE user_id=${id} AND id=${v.id}::uuid`;
  if(v.action==='publish'){
@@ -62,7 +78,10 @@ export async function POST(req){try{
     const f=catalog.get(i.foodId);if(!f)return reply({error:'Alimento não encontrado ou arquivado.'},400);
     let nutrients;try{nutrients=portionNutrients(f,i.quantity,i.unit)}catch{return reply({error:'Confira as unidades dos alimentos.'},400)}
     if(Object.values(nutrients).some(n=>n!==null&&n>999999999))return reply({error:'Porção nutricional fora do limite.'},400);
-    items.push({id:crypto.randomUUID(),meal_id:mealId,food_id:f.id,position,quantity:i.quantity,unit:i.unit,food_name:f.name,preparation:f.preparation,...nutrients});
+    const factor=i.unit!==f.basis_unit?f.measures?.[i.unit]:null;
+    const quantity=factor==null?i.quantity:Math.round(i.quantity*factor*1000)/1000;
+    if(quantity<=0||quantity>100000)return reply({error:'Quantidade fora do limite.'},400);
+    items.push({id:crypto.randomUUID(),meal_id:mealId,food_id:f.id,position,quantity,unit:factor==null?i.unit:f.basis_unit,food_name:f.name,preparation:f.preparation,...nutrients});
    }
   }
   // Publication and day assignments are atomic. A version is never updated.
@@ -84,5 +103,5 @@ export async function POST(req){try{
    sql`INSERT INTO diet_logs(user_id,meal_id,log_date,completed,sync_revision) SELECT ${id},m.id,${v.date}::date,${v.completed},${revision}::uuid FROM diet_meals m WHERE m.user_id=${id} AND m.id=${v.mealId}::uuid AND m.version_id=(SELECT version_id FROM diet_schedule WHERE user_id=${id} AND weekday=${weekday(v.date)} AND effective_from<=${v.date}::date ORDER BY effective_from DESC LIMIT 1) AND NOT EXISTS (SELECT 1 FROM diet_consumption WHERE user_id=${id} AND meal_id=m.id AND log_date=${v.date}::date) AND (${!v.operationId} OR ${v.baseRevision??null}::uuid IS NOT DISTINCT FROM (SELECT sync_revision FROM diet_logs WHERE user_id=${id} AND meal_id=m.id AND log_date=${v.date}::date) OR ${revision}::uuid=(SELECT sync_revision FROM diet_logs WHERE user_id=${id} AND meal_id=m.id AND log_date=${v.date}::date)) ON CONFLICT(user_id,meal_id,log_date) DO UPDATE SET completed=EXCLUDED.completed,recorded_at=now(),sync_revision=EXCLUDED.sync_revision RETURNING meal_id`
   ]);if(!rows.length)return reply({error:'Esta refeição mudou no servidor ou possui consumo personalizado. Atualize o diário.'},409)
  }
- return reply(await snapshot(sql,id,q.data));
- }catch(e){if(e.code==='23505')return reply({error:'Já existe um plano com essa vigência em um dos dias. Escolha outra data.'},409);if(e.code==='23503')return reply({error:'Há registros que precisam ser preservados. Escolha uma data futura.'},409);console.error('diet POST',e.code||e.name);return reply({error:'Não foi possível salvar a dieta.'},503)}}
+ return reply({...await snapshot(sql,id,q.data),selectedFoodId});
+ }catch(e){if(e.code==='23505')return reply({error:e.constraint==='diet_foods_active_name'?'Este alimento já está cadastrado.':'Já existe um plano com essa vigência em um dos dias. Escolha outra data.'},409);if(e.code==='23503')return reply({error:'Há registros que precisam ser preservados. Escolha uma data futura.'},409);console.error('diet POST',e.code||e.name);return reply({error:'Não foi possível salvar a dieta.'},503)}}
