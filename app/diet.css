@@ -28,3 +28,41 @@
  font: inherit;
  font-weight: 600;
 }
+
+.diet-summary {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ border: 1px solid var(--diet-line);
+ border-radius: 14px;
+ overflow: hidden;
+}
+.diet-summary .diet-metric {
+ background: transparent;
+ border-radius: 0;
+ padding: 10px 12px;
+ gap: 4px;
+}
+.diet-summary .diet-metric:nth-child(odd) { border-right: 1px solid var(--diet-line); }
+.diet-summary .diet-metric:nth-child(n+3) { border-top: 1px solid var(--diet-line); }
+.diet-summary .diet-metric strong { font-size: clamp(17px, 4vw, 23px); }
+.diet-summary progress { height: 4px; margin-top: 3px; }
+.diet-main .diet-meal {
+ margin: 0;
+ padding: 8px 0;
+ background: transparent;
+ border-radius: 0;
+ border-bottom: 1px solid var(--diet-line);
+}
+.diet-main .diet-meal-detail { min-height: 44px; align-content: center; }
+.diet-main .diet-section { margin: 18px 0 6px; }
+.diet-main .diet-calendar { margin-bottom: 12px; gap: 4px; }
+.diet-main .diet-form { gap: 12px; }
+.diet-ingredient-row, .diet-portion-row {
+ display: grid;
+ border-top: 1px solid var(--diet-line);
+ padding-top: 8px;
+ gap: 6px;
+}
+.diet-portions-list { display: grid; gap: 8px; }
+.diet-portion-row details small { display: block; margin-top: 4px; }
+.diet-portion-row summary { cursor: pointer; padding: 8px 0; }
