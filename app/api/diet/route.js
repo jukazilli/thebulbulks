@@ -11,7 +11,7 @@ async function versionDetails(sql,id,version){
  if(!version)return null;
  const [head,meals,items,days]=await Promise.all([
  sql`SELECT id,plan_id,name,effective_from::text FROM diet_plan_versions WHERE user_id=${id} AND id=${version}::uuid`,
- sql`SELECT id,name,position,schedule_type,meal_time::text,schedule_note,legacy_energy_kcal,legacy_protein_g FROM diet_meals WHERE user_id=${id} AND version_id=${version}::uuid ORDER BY position`,
+ sql`SELECT id,name,position,schedule_type,meal_time::text,training_id,offset_seconds,schedule_note,legacy_energy_kcal,legacy_protein_g FROM diet_meals WHERE user_id=${id} AND version_id=${version}::uuid ORDER BY position`,
  sql`SELECT i.id,i.meal_id,i.food_id,i.quantity,i.unit,i.food_name,i.preparation,i.energy_kcal,i.protein_g,i.carbs_g,i.fat_g FROM diet_meal_items i JOIN diet_meals m ON m.user_id=i.user_id AND m.id=i.meal_id WHERE i.user_id=${id} AND m.version_id=${version}::uuid ORDER BY i.position`,
  sql`SELECT weekday FROM diet_schedule WHERE user_id=${id} AND version_id=${version}::uuid ORDER BY weekday`]);
  if(!head.length)return null;
@@ -23,7 +23,7 @@ async function snapshot(sql,id,q){
  sql`SELECT id,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source,archived FROM diet_foods WHERE user_id=${id} ORDER BY archived,name`,
  sql`SELECT DISTINCT ON (plan_id) id,plan_id,name,effective_from::text FROM diet_plan_versions WHERE user_id=${id} ORDER BY plan_id,effective_from DESC`,
  sql`SELECT version_id FROM diet_schedule WHERE user_id=${id} AND weekday=${weekday(q.day)} AND effective_from<=${q.day}::date ORDER BY effective_from DESC LIMIT 1`,
- sql`SELECT meal_id,log_date::text,completed FROM diet_logs WHERE user_id=${id} AND log_date BETWEEN ${week}::date AND ${addDays(week,6)}::date AND completed`]);
+ sql`SELECT meal_id,log_date::text,completed,sync_revision FROM diet_logs WHERE user_id=${id} AND log_date BETWEEN ${week}::date AND ${addDays(week,6)}::date`]);
  const current=await versionDetails(sql,id,scheduled[0]?.version_id);
  const editing=q.version?await versionDetails(sql,id,q.version):null;
  return {day:q.day,week,foods:foods.map(normalizeFood),plans,current,editing,logs,...await extraSnapshot(sql,id,q.day)};
@@ -43,9 +43,11 @@ export async function POST(req){try{
   const duplicate=await sql`SELECT plan_id,effective_from::text FROM diet_plan_versions WHERE user_id=${id} AND id=${p.versionId}::uuid`;
   if(duplicate.length){if(duplicate[0].plan_id!==p.planId||duplicate[0].effective_from!==p.effectiveFrom)return reply({error:'Identificador de publicação já utilizado.'},409);return reply(await snapshot(sql,id,q.data))}
   const foodRows=await sql`SELECT * FROM diet_foods WHERE user_id=${id} AND NOT archived`,catalog=new Map(foodRows.map(f=>[f.id,normalizeFood(f)]));
+  const trainingIds=[...new Set(p.meals.map(m=>m.schedule.trainingId).filter(Boolean))];
+  if(trainingIds.length){const found=await sql`SELECT id FROM training_items WHERE user_id=${id} AND kind='routine' AND id=ANY(${trainingIds}::uuid[])`;if(found.length!==trainingIds.length)return reply({error:'Treino vinculado indisponível.'},400)}
   const meals=[],items=[];
   for(const [position,m] of p.meals.entries()){
-   const mealId=crypto.randomUUID();meals.push({id:mealId,name:m.name,position,schedule_type:m.schedule.type,meal_time:m.schedule.type==='fixed'?m.schedule.time:null});
+   const mealId=crypto.randomUUID();meals.push({id:mealId,name:m.name,position,schedule_type:m.schedule.type,meal_time:m.schedule.type==='fixed'?m.schedule.time:null,training_id:m.schedule.trainingId??null,offset_seconds:m.schedule.offsetSeconds??null});
    for(const [position,i] of m.items.entries()){
     const f=catalog.get(i.foodId);if(!f)return reply({error:'Alimento não encontrado ou arquivado.'},400);
     let nutrients;try{nutrients=portionNutrients(f,i.quantity,i.unit)}catch{return reply({error:'Confira as unidades dos alimentos.'},400)}
@@ -59,17 +61,18 @@ export async function POST(req){try{
    sql`SELECT pg_advisory_xact_lock(hashtextextended(${id},81008))`,
    sql`INSERT INTO diet_plans(user_id,id) VALUES(${id},${p.planId}::uuid) ON CONFLICT DO NOTHING`,
    sql`INSERT INTO diet_plan_versions(user_id,id,plan_id,name,effective_from) SELECT ${id},${p.versionId}::uuid,${p.planId}::uuid,${p.name},${p.effectiveFrom}::date WHERE NOT EXISTS (SELECT 1 FROM diet_logs WHERE user_id=${id} AND completed AND log_date>=${p.effectiveFrom}::date AND extract(isodow from log_date)::int=ANY(${p.weekdays}::int[])) AND NOT EXISTS (SELECT 1 FROM diet_consumption WHERE user_id=${id} AND meal_id IS NOT NULL AND log_date>=${p.effectiveFrom}::date AND extract(isodow from log_date)::int=ANY(${p.weekdays}::int[]))`,
-   sql`INSERT INTO diet_meals(user_id,id,version_id,name,position,schedule_type,meal_time) SELECT ${id},x.id,${p.versionId}::uuid,x.name,x.position,x.schedule_type,x.meal_time FROM jsonb_to_recordset(${JSON.stringify(meals)}::jsonb) AS x(id uuid,name text,position int,schedule_type text,meal_time time)`,
+   sql`INSERT INTO diet_meals(user_id,id,version_id,name,position,schedule_type,meal_time,training_id,offset_seconds) SELECT ${id},x.id,${p.versionId}::uuid,x.name,x.position,x.schedule_type,x.meal_time,x.training_id,x.offset_seconds FROM jsonb_to_recordset(${JSON.stringify(meals)}::jsonb) AS x(id uuid,name text,position int,schedule_type text,meal_time time,training_id uuid,offset_seconds int)`,
    sql`INSERT INTO diet_meal_items(user_id,id,meal_id,food_id,position,quantity,unit,food_name,preparation,energy_kcal,protein_g,carbs_g,fat_g) SELECT ${id},x.id,x.meal_id,x.food_id,x.position,x.quantity,x.unit,x.food_name,x.preparation,x.energy_kcal,x.protein_g,x.carbs_g,x.fat_g FROM jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(id uuid,meal_id uuid,food_id uuid,position int,quantity numeric,unit text,food_name text,preparation text,energy_kcal numeric,protein_g numeric,carbs_g numeric,fat_g numeric)`,
    sql`INSERT INTO diet_schedule(user_id,weekday,effective_from,version_id) SELECT ${id},d,${p.effectiveFrom}::date,${p.versionId}::uuid FROM unnest(${p.weekdays}::int[]) AS d`
   ]);
  }
  if(v.action==='complete'){
   if(v.date>today)return reply({error:'Não é possível confirmar uma refeição futura.'},400);
+  const revision=v.operationId||crypto.randomUUID();
   const [,rows]=await sql.transaction([
    sql`SELECT pg_advisory_xact_lock(hashtextextended(${id},81008))`,
-   sql`INSERT INTO diet_logs(user_id,meal_id,log_date,completed) SELECT ${id},m.id,${v.date}::date,${v.completed} FROM diet_meals m WHERE m.user_id=${id} AND m.id=${v.mealId}::uuid AND m.version_id=(SELECT version_id FROM diet_schedule WHERE user_id=${id} AND weekday=${weekday(v.date)} AND effective_from<=${v.date}::date ORDER BY effective_from DESC LIMIT 1) AND NOT EXISTS (SELECT 1 FROM diet_consumption WHERE user_id=${id} AND meal_id=m.id AND log_date=${v.date}::date) ON CONFLICT(user_id,meal_id,log_date) DO UPDATE SET completed=EXCLUDED.completed,recorded_at=now() RETURNING meal_id`
-  ]);if(!rows.length)return reply({error:'Esta refeição não pertence ao plano do dia ou possui consumo personalizado. Edite o registro.'},409)
+   sql`INSERT INTO diet_logs(user_id,meal_id,log_date,completed,sync_revision) SELECT ${id},m.id,${v.date}::date,${v.completed},${revision}::uuid FROM diet_meals m WHERE m.user_id=${id} AND m.id=${v.mealId}::uuid AND m.version_id=(SELECT version_id FROM diet_schedule WHERE user_id=${id} AND weekday=${weekday(v.date)} AND effective_from<=${v.date}::date ORDER BY effective_from DESC LIMIT 1) AND NOT EXISTS (SELECT 1 FROM diet_consumption WHERE user_id=${id} AND meal_id=m.id AND log_date=${v.date}::date) AND (${!v.operationId} OR ${v.baseRevision??null}::uuid IS NOT DISTINCT FROM (SELECT sync_revision FROM diet_logs WHERE user_id=${id} AND meal_id=m.id AND log_date=${v.date}::date) OR ${revision}::uuid=(SELECT sync_revision FROM diet_logs WHERE user_id=${id} AND meal_id=m.id AND log_date=${v.date}::date)) ON CONFLICT(user_id,meal_id,log_date) DO UPDATE SET completed=EXCLUDED.completed,recorded_at=now(),sync_revision=EXCLUDED.sync_revision RETURNING meal_id`
+  ]);if(!rows.length)return reply({error:'Esta refeição mudou no servidor ou possui consumo personalizado. Atualize o diário.'},409)
  }
  return reply(await snapshot(sql,id,q.data));
  }catch(e){if(e.code==='23505')return reply({error:'Já existe um plano com essa vigência em um dos dias. Escolha outra data.'},409);if(e.code==='23503')return reply({error:'Há registros que precisam ser preservados. Escolha uma data futura.'},409);console.error('diet POST',e.code||e.name);return reply({error:'Não foi possível salvar a dieta.'},503)}}
