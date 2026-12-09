@@ -26,7 +26,8 @@ async function snapshot(sql,id,q){
  sql`SELECT meal_id,log_date::text,completed,sync_revision FROM diet_logs WHERE user_id=${id} AND log_date BETWEEN ${week}::date AND ${addDays(week,6)}::date`]);
  const current=await versionDetails(sql,id,scheduled[0]?.version_id);
  const editing=q.version?await versionDetails(sql,id,q.version):null;
- return {day:q.day,week,foods:foods.map(normalizeFood),plans,current,editing,logs,...await extraSnapshot(sql,id,q.day)};
+ const weights=await sql`SELECT weight_grams,measured_at FROM weight_entries WHERE user_id=${id} AND measured_at < (${addDays(q.day,1)}::date::timestamp AT TIME ZONE ${q.zone}) ORDER BY measured_at DESC,id DESC LIMIT 1`;
+ return {day:q.day,week,foods:foods.map(normalizeFood),plans,current,editing,logs,weight:weights[0]?{grams:Number(weights[0].weight_grams),date:civilDate(new Date(weights[0].measured_at),q.zone)}:null,...await extraSnapshot(sql,id,q.day)};
 }
 export async function GET(req){try{const a=await account(req);if(a.error)return a.error;const q=query(req);if(!q.success)return reply({error:'Data ou fuso inválido.'},400);return reply(await snapshot(neon(process.env.DATABASE_URL),a.id,q.data))}catch(e){console.error('diet GET',e.code||e.name);return reply({error:'Não foi possível carregar a dieta.'},503)}}
 export async function POST(req){try{
