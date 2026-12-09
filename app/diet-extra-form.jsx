@@ -13,15 +13,16 @@ const amount=v=>{const q=parseDecimal(v,{min:0.001});if(q===null)throw Error('Co
 const metric=(v,k)=>v.complete?numberLabel(v.value,2)+(k==='energy_kcal'?' kcal':' g'):v.value>0?'≥ '+numberLabel(v.value,2)+(k==='energy_kcal'?' kcal':' g'):'—';
 export default function DietExtraForm({mode,initial,foods,catalog,recipes,backRef,makeFood,onCatalogFood,onNewFood,day,busy,onSave,onCancel,onConfirmPlanned}){
  const [draft,setDraft]=useState(()=>initial),[error,setError]=useState(''),[picking,setPicking]=useState(false),[newFood,setNewFood]=useState(null);
+ const itemCount=draft.items?.length??0;
  useEffect(()=>{
-  if(!backRef)return;
+  if(!backRef||mode==='target')return;
   backRef.current=()=>{
    if(newFood){setNewFood(null);return true}
-   if(picking&&(draft.items.length||mode==='recipe')){setPicking(false);return true}
+   if(picking&&(itemCount||mode==='recipe')){setPicking(false);return true}
    return false;
   };
   return ()=>{backRef.current=null};
- },[backRef,draft.items.length,mode,newFood,picking]);
+ },[backRef,itemCount,mode,newFood,picking]);
  const [matchedRecipe,setMatchedRecipe]=useState(()=>mode==='consume'?(initial.recipeEntry?{recipe:{id:initial.recipeEntry.id,name:initial.recipeEntry.name},servings:initial.recipeEntry.servings,frozen:true}:matchRecipePortion(recipes,initial.items)):null);
  const [recipeServings,setRecipeServings]=useState(()=>matchedRecipe?String(matchedRecipe.servings):'');
  const validRecipeServing=!matchedRecipe||parseDecimal(recipeServings,{min:0.001,max:1000})!==null;
