@@ -1,5 +1,6 @@
 import {auth} from '../../../lib/auth';
 import {neon} from '@neondatabase/serverless';
+import {catalogFood} from '../../../lib/diet-food-catalog.mjs';
 import {extraSnapshot} from '../../../lib/diet-extra-server';
 import {dayQuery,mutationSchema} from '../../../lib/diet-contracts.mjs';
 import {civilDate,weekday,monday,addDays,normalizeFood,normalizeItem,portionNutrients} from '../../../lib/diet-model.mjs';
@@ -38,6 +39,14 @@ export async function POST(req){try{
  if(!parsed.success)return reply({error:'Confira os campos informados.'},400);
  const v=parsed.data,sql=neon(process.env.DATABASE_URL),today=civilDate(new Date(),q.data.zone);
  if(v.action==='food'){const f=v.food;await sql`INSERT INTO diet_foods(user_id,id,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source) VALUES(${id},${f.id}::uuid,${f.name},${f.preparation},${f.basis_unit},${f.basis_quantity},${f.energy_kcal},${f.protein_g},${f.carbs_g},${f.fat_g},${f.source}) ON CONFLICT(user_id,id) DO UPDATE SET name=EXCLUDED.name,preparation=EXCLUDED.preparation,basis_unit=EXCLUDED.basis_unit,basis_quantity=EXCLUDED.basis_quantity,energy_kcal=EXCLUDED.energy_kcal,protein_g=EXCLUDED.protein_g,carbs_g=EXCLUDED.carbs_g,fat_g=EXCLUDED.fat_g,source=EXCLUDED.source,archived=false,updated_at=now()`}
+ if(v.action==='catalogFood'){
+  const food=catalogFood(v.id,v.measure);
+  if(!food)return reply({error:'Alimento ou medida indisponível.'},400);
+  const {id:foodId,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source}=food;
+  await sql`INSERT INTO diet_foods(user_id,id,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source)
+   VALUES(${id},${foodId}::uuid,${name},${preparation},${basis_unit},${basis_quantity},${energy_kcal},${protein_g},${carbs_g},${fat_g},${source})
+   ON CONFLICT(user_id,id) DO UPDATE SET archived=false,updated_at=now() WHERE diet_foods.archived`;
+ }
  if(v.action==='archiveFood')await sql`UPDATE diet_foods SET archived=true,updated_at=now() WHERE user_id=${id} AND id=${v.id}::uuid`;
  if(v.action==='publish'){
   const p=v.plan;if(p.effectiveFrom<today)return reply({error:'A vigência não pode começar no passado.'},400);

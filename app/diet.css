@@ -83,3 +83,50 @@
 }
 .diet-planning-link > span { flex: 1; display: grid; gap: 3px; }
 .diet-planning-link > svg { flex: none; color: var(--diet-accent); }
+
+.diet-daily-bento {
+ grid-template-columns: repeat(3,minmax(0,1fr));
+ border: 0;
+ border-radius: 0;
+ overflow: visible;
+ gap: 6px;
+}
+.diet-summary.diet-daily-bento .diet-metric {
+ background: var(--diet-surface);
+ border: 0;
+ border-radius: 12px;
+ padding: 10px;
+}
+.diet-daily-bento .diet-metric:first-child {
+ grid-column: 1/-1;
+ background: #24364a;
+}
+.diet-daily-bento .diet-metric:first-child strong { font-size: clamp(23px,6vw,30px); }
+.diet-daily-bento .diet-metric:not(:first-child) strong { font-size: clamp(15px,4vw,21px); }
+.diet-daily-bento .diet-metric small { font-size: 11px; }
+.diet-daily-bento .diet-metric .muted { overflow-wrap: anywhere; }
+@media (min-width: 600px) {
+ .diet-daily-bento { grid-template-columns: 1.3fr repeat(3,minmax(0,1fr)); }
+ .diet-daily-bento .diet-metric:first-child { grid-column: auto; }
+}
+.diet-catalog-entry { margin-bottom: 14px; }
+.diet-catalog-filter {
+ display: grid;
+ grid-template-columns: minmax(0,1fr);
+ gap: 8px;
+ margin-bottom: 8px;
+}
+.diet-catalog-filter .diet-search { margin: 0; }
+.diet-catalog-filter input, .diet-catalog-filter select { min-height: 44px; }
+.diet-catalog-row { border-bottom: 1px solid var(--diet-line); padding: 4px 0; }
+.diet-catalog-row .diet-meal-detail { width: 100%; grid-template-columns: minmax(0,1fr) auto; gap: 3px 8px; }
+.diet-catalog-row .diet-meal-detail > small { grid-column: 1; }
+.diet-catalog-row .diet-meal-detail > svg { grid-area: 1/2/3/3; align-self: center; }
+.diet-catalog-measures { display: grid; padding: 4px 0; }
+.diet-catalog-measures button { min-height: 44px; justify-content: space-between; text-align: left; }
+.diet-catalog-measures button > span { display: grid; gap: 2px; }
+.diet-catalog-source { font-size: 12px; margin: 12px 0; }
+@media (max-width: 359px) {
+ .diet-daily-bento .diet-metric { padding: 8px 6px; }
+ .diet-daily-bento .diet-metric small { font-size: 10px; }
+}
