@@ -16,3 +16,15 @@
 .diet-recipe-insert{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;padding:12px 0;border-top:1px solid var(--diet-line)}.diet-recipe-insert>button,.diet-recipe-insert>small{grid-column:1/-1}.diet-form textarea{width:100%;min-width:0;resize:vertical;font-size:16px;background:#252932;color:#f5f7fa;border:1px solid var(--diet-line);border-radius:12px;padding:12px;font-family:inherit}
 
 .diet-sync-note{padding:12px;border-radius:12px;background:#26394f;color:#d0e4ff;font-size:13px;margin:8px 0 14px}.diet-sync-note .textbutton{margin-left:8px}.diet-weight-context{margin-top:20px}.diet-agenda-toggle{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:#b9c0cc}.diet-agenda-event .event-marker{color:#8ec7a1}
+
+.diet-entry-action {
+ flex-shrink: 0;
+ min-height: 44px;
+ padding: 0 12px;
+ border: 1px solid currentColor;
+ border-radius: 10px;
+ background: transparent;
+ color: inherit;
+ font: inherit;
+ font-weight: 600;
+}
