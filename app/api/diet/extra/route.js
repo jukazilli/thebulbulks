@@ -49,6 +49,6 @@ export async function POST(req){try{
     SELECT id FROM saved`]);if(!rows.length)return reply({error:'Refeição ou registro indisponível.'},409)
   }
  }
- if(v.action==='removeConsumption'){if(v.date>today||v.date!==q.data.day)return reply({error:'Data inválida.'},400);await sql.transaction([lock,sql`WITH removed AS (DELETE FROM diet_consumption WHERE user_id=${id} AND id=${v.id}::uuid AND log_date=${v.date}::date RETURNING meal_id,log_date) UPDATE diet_logs l SET completed=false,recorded_at=now() FROM removed r WHERE l.user_id=${id} AND l.meal_id=r.meal_id AND l.log_date=r.log_date`])}
+ if(v.action==='removeConsumption'){if(v.date>today||v.date!==q.data.day)return reply({error:'Data inválida.'},400);await sql.transaction([lock,sql`WITH removed AS (DELETE FROM diet_consumption WHERE user_id=${id} AND id=${v.id}::uuid AND log_date=${v.date}::date RETURNING meal_id,log_date) UPDATE diet_logs l SET completed=false,recorded_at=now(),sync_revision=gen_random_uuid() FROM removed r WHERE l.user_id=${id} AND l.meal_id=r.meal_id AND l.log_date=r.log_date`])}
  return reply(await snapshot(sql,id,q.data.day));
  }catch(e){if(e.code==='23505')return reply({error:'Já existe um registro para esta refeição. Atualize a tela.'},409);console.error('diet extra POST',e.code||e.name);return reply({error:'Não foi possível salvar o diário.'},503)}}
