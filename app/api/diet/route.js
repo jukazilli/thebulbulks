@@ -11,11 +11,11 @@ async function versionDetails(sql,id,version){
  if(!version)return null;
  const [head,meals,items,days]=await Promise.all([
  sql`SELECT id,plan_id,name,effective_from::text FROM diet_plan_versions WHERE user_id=${id} AND id=${version}::uuid`,
- sql`SELECT id,name,position,schedule_type,meal_time::text FROM diet_meals WHERE user_id=${id} AND version_id=${version}::uuid ORDER BY position`,
+ sql`SELECT id,name,position,schedule_type,meal_time::text,schedule_note,legacy_energy_kcal,legacy_protein_g FROM diet_meals WHERE user_id=${id} AND version_id=${version}::uuid ORDER BY position`,
  sql`SELECT i.id,i.meal_id,i.food_id,i.quantity,i.unit,i.food_name,i.preparation,i.energy_kcal,i.protein_g,i.carbs_g,i.fat_g FROM diet_meal_items i JOIN diet_meals m ON m.user_id=i.user_id AND m.id=i.meal_id WHERE i.user_id=${id} AND m.version_id=${version}::uuid ORDER BY i.position`,
  sql`SELECT weekday FROM diet_schedule WHERE user_id=${id} AND version_id=${version}::uuid ORDER BY weekday`]);
  if(!head.length)return null;
- return {...head[0],weekdays:days.map(r=>r.weekday),meals:meals.map(m=>({...m,items:items.filter(i=>i.meal_id===m.id).map(normalizeItem)}))};
+ return {...head[0],weekdays:days.map(r=>r.weekday),meals:meals.map(m=>({...m,legacy_energy_kcal:m.legacy_energy_kcal==null?null:Number(m.legacy_energy_kcal),legacy_protein_g:m.legacy_protein_g==null?null:Number(m.legacy_protein_g),items:items.filter(i=>i.meal_id===m.id).map(normalizeItem)}))};
 }
 async function snapshot(sql,id,q){
  const week=monday(q.day);
