@@ -64,7 +64,7 @@ export default function DietItemPicker({foods,catalog=[],recipes=[],busy,onPick,
    {results.slice(0,limit).map(row=><button key={row.recipe?'recipe-'+row.recipe.id:row.id} type="button" className="diet-planning-link" onClick={()=>choose(row)} disabled={busy}><span>{row.displayName}<small>{row.recipe?'Receita':(row.energy_kcal==null?'Energia indisponível':numberLabel(row.energy_kcal,1)+' kcal / '+row.basis_quantity+' '+unitLabel[row.basis_unit])}</small></span><ChevronRight size={17}/></button>)}
    {results.length>limit&&<button type="button" className="textbutton wide" onClick={()=>setLimit(value=>value+24)}>Mostrar mais</button>}
    {!results.length&&<p className="muted">Nenhum resultado.</p>}
-   {onCreate&&<button className="textbutton wide" type="button" disabled={busy} onClick={()=>onCreate(query.trim())}><Plus size={17}/>{query.trim()?'Cadastrar “'+query.trim()+'”':'Novo alimento'}</button>}
+   {onCreate&&query.trim()&&!results.length&&<button className="textbutton wide" type="button" disabled={busy} onClick={()=>onCreate(query.trim())}><Plus size={17}/>{query.trim()?'Cadastrar “'+query.trim()+'”':'Novo alimento'}</button>}
   </>}
   {onClose&&<button className="textbutton wide" type="button" onClick={onClose}>Cancelar seleção</button>}
  </section>;

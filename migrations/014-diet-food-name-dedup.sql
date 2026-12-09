@@ -1,0 +1,1 @@
+create unique index if not exists diet_foods_active_normalized_name on diet_foods(user_id,(translate(lower(btrim(name)), 'áàãâäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc')),preparation) where not archived;

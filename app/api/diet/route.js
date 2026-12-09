@@ -41,7 +41,7 @@ export async function POST(req){try{
  let selectedFoodId=null;
  if(v.action==='food'){
   const f=v.food;
-  const duplicate=await sql`SELECT id FROM diet_foods WHERE user_id=${id} AND NOT archived AND id<>${f.id}::uuid AND lower(btrim(name))=lower(btrim(${f.name})) AND preparation=${f.preparation}`;
+  const duplicate=await sql`SELECT id FROM diet_foods WHERE user_id=${id} AND NOT archived AND id<>${f.id}::uuid AND translate(lower(btrim(name)), 'áàãâäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc')=translate(lower(btrim(${f.name})), 'áàãâäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc') AND preparation=${f.preparation}`;
   if(duplicate.length)return reply({error:'Este alimento já está cadastrado. Selecione o existente ou informe a marca.'},409);
   await sql`INSERT INTO diet_foods(user_id,id,name,preparation,basis_unit,basis_quantity,energy_kcal,protein_g,carbs_g,fat_g,source,measures)
   VALUES(${id},${f.id}::uuid,${f.name},${f.preparation},${f.basis_unit},${f.basis_quantity},${f.energy_kcal},${f.protein_g},${f.carbs_g},${f.fat_g},${f.source},${JSON.stringify(f.measures??{})}::jsonb)
@@ -56,9 +56,9 @@ export async function POST(req){try{
    ON CONFLICT DO NOTHING RETURNING id`;
   if(!saved)[saved]=await sql`UPDATE diet_foods d SET archived=false
    FROM diet_foods c WHERE d.user_id=${id} AND c.user_id='diet-catalog' AND c.catalog_key=${v.id}
-   AND (d.catalog_key=c.catalog_key OR (NOT d.archived AND lower(btrim(d.name))=lower(btrim(c.name)) AND d.preparation=c.preparation))
+   AND (d.catalog_key=c.catalog_key OR (NOT d.archived AND translate(lower(btrim(d.name)), 'áàãâäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc')=translate(lower(btrim(c.name)), 'áàãâäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc') AND d.preparation=c.preparation))
    AND d.id=(SELECT x.id FROM diet_foods x WHERE x.user_id=${id}
-    AND (x.catalog_key=c.catalog_key OR (NOT x.archived AND lower(btrim(x.name))=lower(btrim(c.name)) AND x.preparation=c.preparation))
+    AND (x.catalog_key=c.catalog_key OR (NOT x.archived AND translate(lower(btrim(x.name)), 'áàãâäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc')=translate(lower(btrim(c.name)), 'áàãâäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc') AND x.preparation=c.preparation))
     ORDER BY (x.catalog_key IS NOT NULL) DESC,x.id LIMIT 1) RETURNING d.id`;
   if(!saved)return reply({error:'Alimento já cadastrado com outra identificação.'},409);
   selectedFoodId=saved.id;
@@ -104,4 +104,4 @@ export async function POST(req){try{
   ]);if(!rows.length)return reply({error:'Esta refeição mudou no servidor ou possui consumo personalizado. Atualize o diário.'},409)
  }
  return reply({...await snapshot(sql,id,q.data),selectedFoodId});
- }catch(e){if(e.code==='23505')return reply({error:e.constraint==='diet_foods_active_name'?'Este alimento já está cadastrado.':'Já existe um plano com essa vigência em um dos dias. Escolha outra data.'},409);if(e.code==='23503')return reply({error:'Há registros que precisam ser preservados. Escolha uma data futura.'},409);console.error('diet POST',e.code||e.name);return reply({error:'Não foi possível salvar a dieta.'},503)}}
+ }catch(e){if(e.code==='23505')return reply({error:e.constraint?.startsWith('diet_foods_active_')?'Este alimento já está cadastrado.':'Já existe um plano com essa vigência em um dos dias. Escolha outra data.'},409);if(e.code==='23503')return reply({error:'Há registros que precisam ser preservados. Escolha uma data futura.'},409);console.error('diet POST',e.code||e.name);return reply({error:'Não foi possível salvar a dieta.'},503)}}
