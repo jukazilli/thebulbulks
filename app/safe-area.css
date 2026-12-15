@@ -149,3 +149,21 @@ html[data-keyboard-open] #app-viewport .routine-footer,html[data-keyboard-open] 
 .routine-child-menu{flex:none;background:transparent;color:#b9c0cc}.routine-add{margin-top:6px;min-height:44px}.routine-empty{padding:12px 0}
 @media(max-width:360px){.routine-card-toggle{padding-inline:12px}.routine-week{gap:2px}.routine-week>span{font-size:11px}.routine-card-name strong{font-size:16px}.routine-children{margin-inline:12px}}
 @media(prefers-reduced-motion:reduce){.routine-expansion,.routine-chevron{transition:none}}
+
+/* Cycle routines and home undo bar (touch-only feedback, no :hover). */
+.cycle-config-block{display:grid;gap:8px;padding:10px 0 4px}
+.cycle-presets,.cycle-add-row{display:flex;flex-wrap:wrap;gap:6px}
+.chip-btn{min-height:38px;padding:6px 10px;font-size:12px;border-radius:999px;background:#24272e;border:1px solid #414955;color:#cbd2df}
+.chip-btn:active{background:#26394f;border-color:#80b5ff;color:#a9ccff}
+.cycle-sequence-box,.cycle-weeks-box{display:grid;gap:8px;margin-top:6px}
+.cycle-seq-row{display:flex;align-items:center;gap:6px;background:#24272e;border:1px solid #343842;border-radius:10px;padding:6px 8px}
+.cycle-seq-row strong{font-size:13px;font-weight:500;overflow-wrap:anywhere}
+.cycle-week-card{background:#15181e;border:1px solid #343842;border-radius:12px;padding:10px;display:grid;gap:8px}
+.cycle-week-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cycle-day-select{margin:0;font-size:12px}
+.cycle-day-select select{font-size:14px!important;min-height:40px;padding:6px 8px}
+.cycle-undo-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#1b2434;border:1px solid #385073;border-radius:12px;padding:8px 12px;margin:0 0 12px;font-size:13px}
+.cycle-undo-actions{display:flex;align-items:center;gap:4px;flex:none}
+.cycle-undo-actions button{min-height:38px;padding:6px 10px;font-size:13px}
+.cycle-reorder-list{display:grid;gap:8px;padding:8px 0 12px}
+@media(max-width:360px){.cycle-week-grid{grid-template-columns:minmax(0,1fr)}}

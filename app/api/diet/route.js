@@ -11,7 +11,7 @@ async function versionDetails(sql,id,version){
  if(!version)return null;
  const [head,meals,items,days]=await Promise.all([
  sql`SELECT id,plan_id,name,effective_from::text FROM diet_plan_versions WHERE user_id=${id} AND id=${version}::uuid`,
- sql`SELECT id,name,position,schedule_type,meal_time::text,training_id,offset_seconds,schedule_note,legacy_energy_kcal,legacy_protein_g FROM diet_meals WHERE user_id=${id} AND version_id=${version}::uuid ORDER BY position`,
+ sql`SELECT id,name,position,schedule_type,meal_time::text,training_id,routine_group_id,offset_seconds,schedule_note,legacy_energy_kcal,legacy_protein_g FROM diet_meals WHERE user_id=${id} AND version_id=${version}::uuid ORDER BY position`,
  sql`SELECT i.id,i.meal_id,i.food_id,i.quantity,i.unit,i.food_name,i.preparation,i.energy_kcal,i.protein_g,i.carbs_g,i.fat_g FROM diet_meal_items i JOIN diet_meals m ON m.user_id=i.user_id AND m.id=i.meal_id WHERE i.user_id=${id} AND m.version_id=${version}::uuid ORDER BY i.position`,
  sql`SELECT weekday FROM diet_schedule WHERE user_id=${id} AND version_id=${version}::uuid ORDER BY weekday`]);
  if(!head.length)return null;
@@ -71,9 +71,11 @@ export async function POST(req){try{
   const foodRows=await sql`SELECT * FROM diet_foods WHERE user_id=${id} AND NOT archived`,catalog=new Map(foodRows.map(f=>[f.id,normalizeFood(f)]));
   const trainingIds=[...new Set(p.meals.map(m=>m.schedule.trainingId).filter(Boolean))];
   if(trainingIds.length){const found=await sql`SELECT id FROM training_items WHERE user_id=${id} AND kind='routine' AND id=ANY(${trainingIds}::uuid[])`;if(found.length!==trainingIds.length)return reply({error:'Treino vinculado indisponível.'},400)}
+  const groupIds=[...new Set(p.meals.map(m=>m.schedule.routineGroupId).filter(Boolean))];
+  if(groupIds.length){const found=await sql`SELECT id FROM routine_groups WHERE user_id=${id} AND NOT deleted AND id=ANY(${groupIds}::uuid[])`;if(found.length!==groupIds.length)return reply({error:'Rotina vinculada indisponível.'},400)}
   const meals=[],items=[];
   for(const [position,m] of p.meals.entries()){
-   const mealId=crypto.randomUUID();meals.push({id:mealId,name:m.name,position,schedule_type:m.schedule.type,meal_time:m.schedule.type==='fixed'?m.schedule.time:null,training_id:m.schedule.trainingId??null,offset_seconds:m.schedule.offsetSeconds??null});
+   const mealId=crypto.randomUUID();meals.push({id:mealId,name:m.name,position,schedule_type:m.schedule.type,meal_time:m.schedule.type==='fixed'?m.schedule.time:null,training_id:m.schedule.trainingId??null,routine_group_id:m.schedule.routineGroupId??null,offset_seconds:m.schedule.offsetSeconds??null});
    for(const [position,i] of m.items.entries()){
     const f=catalog.get(i.foodId);if(!f)return reply({error:'Alimento não encontrado ou arquivado.'},400);
     let nutrients;try{nutrients=portionNutrients(f,i.quantity,i.unit)}catch{return reply({error:'Confira as unidades dos alimentos.'},400)}
@@ -90,7 +92,7 @@ export async function POST(req){try{
    sql`SELECT pg_advisory_xact_lock(hashtextextended(${id},81008))`,
    sql`INSERT INTO diet_plans(user_id,id) VALUES(${id},${p.planId}::uuid) ON CONFLICT DO NOTHING`,
    sql`INSERT INTO diet_plan_versions(user_id,id,plan_id,name,effective_from) SELECT ${id},${p.versionId}::uuid,${p.planId}::uuid,${p.name},${p.effectiveFrom}::date WHERE NOT EXISTS (SELECT 1 FROM diet_logs WHERE user_id=${id} AND completed AND log_date>=${p.effectiveFrom}::date AND extract(isodow from log_date)::int=ANY(${p.weekdays}::int[])) AND NOT EXISTS (SELECT 1 FROM diet_consumption WHERE user_id=${id} AND meal_id IS NOT NULL AND log_date>=${p.effectiveFrom}::date AND extract(isodow from log_date)::int=ANY(${p.weekdays}::int[]))`,
-   sql`INSERT INTO diet_meals(user_id,id,version_id,name,position,schedule_type,meal_time,training_id,offset_seconds) SELECT ${id},x.id,${p.versionId}::uuid,x.name,x.position,x.schedule_type,x.meal_time,x.training_id,x.offset_seconds FROM jsonb_to_recordset(${JSON.stringify(meals)}::jsonb) AS x(id uuid,name text,position int,schedule_type text,meal_time time,training_id uuid,offset_seconds int)`,
+   sql`INSERT INTO diet_meals(user_id,id,version_id,name,position,schedule_type,meal_time,training_id,routine_group_id,offset_seconds) SELECT ${id},x.id,${p.versionId}::uuid,x.name,x.position,x.schedule_type,x.meal_time,x.training_id,x.routine_group_id,x.offset_seconds FROM jsonb_to_recordset(${JSON.stringify(meals)}::jsonb) AS x(id uuid,name text,position int,schedule_type text,meal_time time,training_id uuid,routine_group_id uuid,offset_seconds int)`,
    sql`INSERT INTO diet_meal_items(user_id,id,meal_id,food_id,position,quantity,unit,food_name,preparation,energy_kcal,protein_g,carbs_g,fat_g) SELECT ${id},x.id,x.meal_id,x.food_id,x.position,x.quantity,x.unit,x.food_name,x.preparation,x.energy_kcal,x.protein_g,x.carbs_g,x.fat_g FROM jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(id uuid,meal_id uuid,food_id uuid,position int,quantity numeric,unit text,food_name text,preparation text,energy_kcal numeric,protein_g numeric,carbs_g numeric,fat_g numeric)`,
    sql`INSERT INTO diet_schedule(user_id,weekday,effective_from,version_id) SELECT ${id},d,${p.effectiveFrom}::date,${p.versionId}::uuid FROM unnest(${p.weekdays}::int[]) AS d`
   ]);

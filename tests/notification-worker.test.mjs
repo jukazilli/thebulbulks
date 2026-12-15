@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {webcrypto} from 'node:crypto';
-const source=readFileSync(new URL('../workers/notifications/index.mjs',import.meta.url),'utf8').replace(/^import .+;\n/gm,'').replace(/^export default /gm,'const handler = ').replace(/^export /gm,'');
+const source=readFileSync(new URL('../workers/notifications/index.mjs',import.meta.url),'utf8').replace(/^import .+;\r?\n/gm,'').replace(/^export default /gm,'const handler = ').replace(/^export /gm,'');
 const env={NEON_READ_URL:'postgresql://reader:dummy@ep-example-pooler.c-5.us-east-1.aws.neon.tech/neondb?sslmode=require',INTERNAL_TOKEN:'synthetic-token',VAPID_PRIVATE_JWK:'{}',VAPID_SUBJECT:'https://example.com',PUSH_ENABLED:'true'};
 const device={endpoint:'https://web.push.apple.com/synthetic',keys:{p256dh:'synthetic',auth:'synthetic'}};
 function setup({failDb=false,consent=true,pushStatus=201}={}){

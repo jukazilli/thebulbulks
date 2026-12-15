@@ -79,8 +79,14 @@ export class WeightReminder extends DurableObject{
   if(p2.training){
    next=next===null?now+POLL:Math.min(next,now+POLL);
    try{
-    const routines=(await query(this.env,'SELECT id,days,time,exceptions FROM notification_feed.routines WHERE user_id=$1',[s.userId])).map(r=>({...r,days:json(r.days),exceptions:json(r.exceptions)}));
-    const candidates=trainingOccurrences(routines,p2.timezone,now-GRACE,now+POLL);
+    const routines=(await query(this.env,'SELECT id,days,time,exceptions,group_id,group_schedule FROM notification_feed.routines WHERE user_id=$1',[s.userId])).map(r=>({...r,days:json(r.days),exceptions:json(r.exceptions),group_schedule:json(r.group_schedule)}));
+    let cycleHistory=[];
+    if(routines.some(r=>r.group_schedule&&r.group_schedule.mode)){
+     const starts=routines.map(r=>r.group_schedule?.startDate).filter(Boolean).sort();
+     const since=starts.length?Math.min(now-2*86400000,Date.parse(starts[0]+'T00:00:00Z')-86400000):now-2*86400000;
+     cycleHistory=await query(this.env,'SELECT occurrence_key,routine_id,started_at FROM notification_feed.workouts WHERE user_id=$1 AND started_at >= $2::timestamptz',[s.userId,new Date(since).toISOString()]);
+    }
+    const candidates=trainingOccurrences(routines,p2.timezone,now-GRACE,now+POLL,cycleHistory,now);
     const due=candidates.filter(x=>x.due<=now),future=candidates.find(x=>x.due>now);
     if(future)next=Math.min(next,future.due);
     if(due.length){const records=await query(this.env,'SELECT occurrence_key,routine_id,started_at FROM notification_feed.workouts WHERE user_id=$1 AND (occurrence_key=ANY($2::text[]) OR (occurrence_key IS NULL AND started_at >= $3::timestamptz))',[s.userId,'{'+due.map(x=>x.key).join(',')+'}',new Date(now-2*86400000).toISOString()]);for(const x of due)if(!trainingCompleted(x,records,p2.timezone))events.push({key:'training:'+x.key+':'+x.due,kind:'training',due:x.due})}

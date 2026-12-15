@@ -13,3 +13,19 @@ test('fixed seconds are preserved, flexible meals sort after timed meals',()=>{c
 test('weight context never uses a future measurement or guesses missing data',()=>{const weights=[{measured_at:'2026-12-10T03:00:00Z',weight_grams:90000},{measured_at:'2026-12-10T01:00:00Z',weight_grams:89000}];assert.deepEqual(weightContext(weights,day,'America/Sao_Paulo'),{grams:89000,date:day});assert.equal(weightContext(weights,'2026-12-08','America/Sao_Paulo'),null)});
 test('pending confirmations project once; blocked or other dates do not overwrite',()=>{const s={day,logs:[{meal_id:mealId,log_date:day,completed:false,sync_revision:operationId}]};const op={mealId,date:day,completed:true,state:'pending',baseRevision:operationId};assert.equal(projectDietCompletion(s,[op]).logs.length,1);assert.equal(projectDietCompletion(s,[op]).logs[0].completed,true);assert.equal(s.logs[0].completed,false);assert.equal(projectDietCompletion(s,[{...op,state:'blocked'}]).logs[0].completed,false);assert.equal(projectDietCompletion(s,[{...op,date:'2026-12-08'}]).logs[0].completed,false);assert.equal(classifyDietSync(409),'blocked');assert.equal(classifyDietSync(401),'retry');assert.equal(classifyDietSync(503),'retry')});
 test('offline sync and relative schedules enforce typed paired fields',()=>{const base={action:'complete',mealId,date:day,completed:true};assert.equal(mutationSchema.safeParse({...base,operationId,baseRevision:null}).success,true);assert.equal(mutationSchema.safeParse({...base,operationId}).success,false);assert.equal(mutationSchema.safeParse({...base,completed:'true'}).success,false);const p={planId:trainingId,versionId:operationId,name:'Teste',effectiveFrom:day,weekdays:[3],meals:[{name:'Pós-treino',schedule:{type:'after_workout',trainingId,offsetSeconds:900},items:[{foodId:mealId,quantity:100,unit:'g'}]}]};assert.equal(planSchema.safeParse(p).success,true);assert.equal(planSchema.safeParse({...p,meals:[{...p.meals[0],schedule:{type:'after_workout',trainingId,offsetSeconds:'00:15:00'}}]}).success,false)});
+
+test('meal linked by routine_group_id follows any workout in a cyclic routine',()=>{
+ const groupId='00000000-0000-4000-8000-000000000099',idA='00000000-0000-4000-8000-000000000011',idB='00000000-0000-4000-8000-000000000012';
+ const groupSchedule={mode:'cycle',advanceMode:'calendar',days:[1,2,3,4,5],time:'12:00',plannedMinutes:60,startDate:'2026-12-07',endDate:null,sequence:[idA,idB]};
+ const cyclicRoutines=[
+  {id:idA,groupSchedule,payload:{groupId,name:'Treino A',days:[],time:'12:00',plannedMinutes:60,scheduleExceptions:[]}},
+  {id:idB,groupSchedule,payload:{groupId,name:'Treino B',days:[],time:'12:00',plannedMinutes:60,scheduleExceptions:[]}}
+ ];
+ const groupMeal={id:mealId,position:0,schedule_type:'before_workout',routine_group_id:groupId,offset_seconds:1800};
+ const mon=resolveMealSchedule(groupMeal,'2026-12-07',cyclicRoutines,[],null,atTime('2026-12-07','08:00'));
+ const tue=resolveMealSchedule(groupMeal,'2026-12-08',cyclicRoutines,[],null,atTime('2026-12-08','08:00'));
+ assert.equal(mon.time,'11:30:00');assert.equal(mon.trainingName,'Treino A');
+ assert.equal(tue.time,'11:30:00');assert.equal(tue.trainingName,'Treino B');
+ assert.equal(planSchema.safeParse({planId:trainingId,versionId:operationId,name:'Ciclo',effectiveFrom:day,weekdays:[1,2,3,4,5],meals:[{name:'Pré',schedule:{type:'before_workout',routineGroupId:groupId,offsetSeconds:1800},items:[{foodId:mealId,quantity:100,unit:'g'}]}]}).success,true);
+ assert.equal(planSchema.safeParse({planId:trainingId,versionId:operationId,name:'Inválido',effectiveFrom:day,weekdays:[1],meals:[{name:'Ambos',schedule:{type:'before_workout',trainingId,routineGroupId:groupId,offsetSeconds:900},items:[{foodId:mealId,quantity:100,unit:'g'}]}]}).success,false);
+});
