@@ -9,6 +9,7 @@ import DietFoodForm from './diet-food-form';
 import DietExtraForm from './diet-extra-form';
 import {mealNutrients} from '../lib/diet-portions.mjs';
 import {actualItems,recipePortion} from '../lib/diet-consumption.mjs';
+import {buildMealChecklist,rowNutrients,checklistTotals,checklistMatchesPlanned,buildConsumeItems} from '../lib/diet-meal-checklist.mjs';
 import {formatDuration} from '../lib/diet-model.mjs';
 import {sortDietMeals} from '../lib/diet-agenda.mjs';
 import {formatWeight} from '../lib/weight.mjs';
@@ -20,8 +21,10 @@ const weekdays=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
 const labels={energy_kcal:'Calorias',protein_g:'Proteínas',carbs_g:'Carboidratos',fat_g:'Gorduras'};
 const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
 const labelDate=s=>new Date(s+'T12:00:00Z').toLocaleDateString('pt-BR',{day:'numeric',month:'long',timeZone:'UTC'});
+const dayHeading=s=>{const d=new Date(s+'T12:00:00Z');const w=d.toLocaleDateString('pt-BR',{weekday:'long',timeZone:'UTC'}).split('-')[0];const dm=d.toLocaleDateString('pt-BR',{day:'numeric',month:'short',timeZone:'UTC'}).replace('.','');return w.charAt(0).toUpperCase()+w.slice(1)+', '+dm};
 const num=(v,d=1)=>numberLabel(v,d);
 const metric=(v,unit)=>v?.complete?num(v.value)+' '+unit:v?.value>0?'≥ '+num(v.value)+' '+unit:'—';
+const mealTimeTag=m=>/^\d{2}:\d{2}/.test(m.resolved?.label||'')?m.resolved.label:(m.schedule_type==='before_workout'?'Pré':m.schedule_type==='after_workout'?'Pós':'—');
 const blankMeal=()=>({key:crypto.randomUUID(),name:'',schedule:{type:'fixed',time:'07:00:00'},items:[]});
 const blankPlan=()=>({planId:crypto.randomUUID(),versionId:crypto.randomUUID(),name:'',effectiveFrom:civilDate(),weekdays:[1,2,3,4,5,6,7],meals:[blankMeal()]});
 const blankFood=(name='')=>({id:crypto.randomUUID(),name,preparation:'packaged',basis_unit:'g',basis_quantity:'',energy_kcal:'',protein_g:'',carbs_g:'',fat_g:'',source:''});
@@ -37,6 +40,7 @@ export default function DietScreen({userId,connected,offlineEnabled=false,routin
  const [day,setDay]=useState(()=>initialDay||civilDate()),[data,setData]=useState(null),[screen,setScreen]=useState('home'),[expanded,setExpanded]=useState(null),[food,setFood]=useState(null),[plan,setPlan]=useState(null),[mealPicker,setMealPicker]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[retry,setRetry]=useState(0);
  const [operations,setOperations]=useState([]);
  const [extra,setExtra]=useState(null),[importFile,setImportFile]=useState(null),[importConfirmed,setImportConfirmed]=useState(false);
+ const [mealDraft,setMealDraft]=useState(null),[inlinePickerMealId,setInlinePickerMealId]=useState(null),[inlineNewFood,setInlineNewFood]=useState(null);
  const lock=useRef(false),generation=useRef(0),active=useRef(true);
  useEffect(()=>{active.current=true;return()=>{active.current=false;generation.current++}},[]);
  useEffect(()=>{onSubScreenChange?.(screen!=='home');return()=>onSubScreenChange?.(false)},[screen,onSubScreenChange]);
@@ -45,7 +49,7 @@ export default function DietScreen({userId,connected,offlineEnabled=false,routin
   const r=await fetch('/api/diet'+endpoint+'?'+params,{method:body?'POST':'GET',cache:'no-store',signal,headers:{'X-Bulbulks-Account':userId,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
   const j=await r.json();if(!r.ok)throw Error(j.error||'Não foi possível concluir.');return j;
  };
- useEffect(()=>{const g=++generation.current,a=new AbortController();setError('');setExpanded(null);setData(null);setOperations([]);setLoading(true);
+ useEffect(()=>{const g=++generation.current,a=new AbortController();setError('');setExpanded(null);setMealDraft(null);setInlinePickerMealId(null);setInlineNewFood(null);setData(null);setOperations([]);setLoading(true);
   async function load(){try{
    if(!connected){setScreen('home');setSection('meals');if(!offlineEnabled)return;const local=await readDietOffline(userId,day);if(g===generation.current&&!a.signal.aborted){setOperations(local?.operations||[]);setData(projectDietCompletion(local?.snapshot,local?.operations||[]))}return}
    await syncDietConfirmations(userId,zone(),a.signal).catch(()=>{});if(a.signal.aborted)return;
@@ -120,16 +124,49 @@ export default function DietScreen({userId,connected,offlineEnabled=false,routin
  const confirmableMeal=screen==='consume'&&connected&&day<=civilDate()&&!extra?.previousEntry?meals.find(m=>m.id===extra?.mealId&&!done.has(m.id)&&!operations.some(o=>o.mealId===m.id&&o.date===day)):null;
  const targetSet=nutrientKeys.some(k=>data?.target?.[k]!=null);
  const title={home:'Dieta',foods:'Alimentos',food:'Alimento',plans:'Planos alimentares',plan:'Editar plano',shopping:'Compras',prep:'Preparos',recipes:'Receitas',recipe:'Editar receita',target:'Metas nutricionais',consume:'Registrar consumo',import:'Importar Minha Dieta'}[screen];
- const showBack=screen!=='home'||section==='planning';
- return <main className="destination-main diet-main"><header className="destination-header">{showBack&&<button className="iconbutton" aria-label="Voltar" onClick={back} disabled={busy}><ArrowLeft size={23}/></button>}<h1>{title}</h1>{screen==='foods'&&<button className="iconbutton diet-plus" aria-label="Novo alimento" disabled={!connected||busy} onClick={()=>editFood(null)}><Plus/></button>}{screen==='plans'&&<button className="iconbutton diet-plus" aria-label="Novo plano" disabled={!connected||busy} onClick={createPlan}><Plus/></button>}</header>
+ const kcalRef=reference('energy_kcal');
+ const kcalPct=kcalRef?.complete&&kcalRef.value>0?Math.min(100,(actual.energy_kcal.value/kcalRef.value)*100):0;
+
+ function toggleMeal(m){
+  if(expanded===m.id){
+   setExpanded(null);setMealDraft(null);setInlinePickerMealId(null);setInlineNewFood(null);
+   return;
+  }
+  const e=custom.get(m.id),isChecked=!e&&done.has(m.id);
+  setExpanded(m.id);setInlinePickerMealId(null);setInlineNewFood(null);setError('');
+  setMealDraft({mealId:m.id,rows:buildMealChecklist(m,e,isChecked)});
+ }
+
+ async function saveMealChecklist(m,customEntry,wasCompleted){
+  if(!mealDraft||mealDraft.mealId!==m.id||busy)return;
+  const {checkedCount,invalidCount}=checklistTotals(mealDraft.rows,data.foods);
+  if(invalidCount>0){setError('Confira as quantidades.');return}
+  if(checkedCount===0){
+   if(customEntry)await mutate({action:'removeConsumption',id:customEntry.id,date:day},()=>{setExpanded(null);setMealDraft(null)},'/extra');
+   else if(wasCompleted)await mutate({action:'complete',mealId:m.id,date:day,completed:false},()=>{setExpanded(null);setMealDraft(null)});
+   else{setExpanded(null);setMealDraft(null)}
+   return;
+  }
+  if(!customEntry&&checklistMatchesPlanned(m,mealDraft.rows)){
+   if(!wasCompleted)await mutate({action:'complete',mealId:m.id,date:day,completed:true},()=>{setExpanded(null);setMealDraft(null)});
+   else{setExpanded(null);setMealDraft(null)}
+   return;
+  }
+  let itemsPayload;
+  try{itemsPayload=buildConsumeItems(mealDraft.rows)}catch(err){setError(err.message);return}
+  await mutate({action:'consume',id:customEntry?.id||crypto.randomUUID(),mealId:m.id,date:day,name:customEntry?.name||m.name,items:itemsPayload},()=>{setExpanded(null);setMealDraft(null)},'/extra');
+ }
+
+ return <main className="destination-main diet-main">
+ {screen!=='home'?<header className="destination-header"><button className="iconbutton" aria-label="Voltar" onClick={back} disabled={busy}><ArrowLeft size={23}/></button><h1>{title}</h1>{screen==='foods'&&<button className="iconbutton diet-plus" aria-label="Novo alimento" disabled={!connected||busy} onClick={()=>editFood(null)}><Plus/></button>}{screen==='plans'&&<button className="iconbutton diet-plus" aria-label="Novo plano" disabled={!connected||busy} onClick={createPlan}><Plus/></button>}</header>:
+ <nav className="diet-top-tabs" aria-label="Áreas da dieta">
+  <button type="button" aria-pressed={section==='meals'} disabled={busy} onClick={()=>{setSection('meals');setError('')}}>Refeições</button>
+  <button type="button" aria-pressed={section==='planning'} disabled={busy||!connected} onClick={()=>{setSection('planning');setError('')}}>Planejamento</button>
+ </nav>}
  {!connected&&!offlineEnabled?<div className="flat-empty"><p>Conecte-se à internet para acessar a dieta.</p><small>Ative o modo offline no Perfil para usar o diário neste aparelho.</small></div>:loading?<div aria-label="Carregando dieta" className="diet-skeleton"><div/><div/><div/></div>:!data?<div className="flat-empty"><p role="alert">{error||(!connected?'Este dia ainda não foi salvo neste aparelho.':'Não foi possível carregar a dieta.')}</p><button className="textbutton" onClick={()=>setRetry(x=>x+1)}>Tentar novamente</button>{!connected&&<><div className="line"><button className="iconbutton" aria-label="Dia anterior" onClick={()=>setDay(addDays(day,-1))}><ChevronLeft/></button><strong>{labelDate(day)}</strong><button className="iconbutton" aria-label="Próximo dia" onClick={()=>setDay(addDays(day,1))}><ChevronRight/></button></div><button className="textbutton" onClick={()=>setDay(civilDate())}>Hoje</button></>}</div>:<div key={screen+':'+section} className="diet-stage">
  {screen==='home'&&<>
  {!connected&&<p className="diet-sync-note" role="status">Offline · só a confirmação de refeições está disponível.</p>}
  {operations.length>0&&<div className="diet-sync-note" role="status">{operations.filter(o=>o.state==='pending').length} alteração(ões) pendente(s){connected&&<button className="textbutton" disabled={busy} onClick={()=>setRetry(n=>n+1)}>Sincronizar</button>}{operations.filter(o=>o.state==='blocked').map(o=><div key={o.operationId}><small>{o.reason}</small><button className="textbutton" disabled={!connected||busy} onClick={()=>discardConflict(o)}>Manter servidor</button></div>)}</div>}
- <nav className="diet-tabs diet-destinations" aria-label="Áreas da dieta">
-  <button type="button" aria-pressed={section==='meals'} disabled={busy} onClick={()=>{setSection('meals');setError('')}}>Hoje</button>
-  <button type="button" aria-pressed={section==='planning'} disabled={busy||!connected} onClick={()=>{setSection('planning');setError('')}}>Planejamento</button>
- </nav>
  {section==='planning'?<div className="diet-planning">
   <button className="diet-planning-link" onClick={()=>go('plans')}>
    <BookOpen size={20}/><span><strong>Planos alimentares</strong>{current&&<small>{current.name}</small>}</span><ChevronRight size={18}/>
@@ -143,14 +180,140 @@ export default function DietScreen({userId,connected,offlineEnabled=false,routin
    ['Importar Minha Dieta',FileUp,()=>{setImportFile(null);setImportConfirmed(false);go('import')}]
   ].map(([label,Icon,open])=><button key={label} className="diet-planning-link" onClick={open}><Icon size={20}/><span>{label}</span><ChevronRight size={18}/></button>)}
  </div>:<>
- <div className="diet-calendar"><div className="line"><button className="iconbutton" aria-label="Semana anterior" disabled={busy} onClick={()=>setDay(addDays(day,-7))}><ChevronLeft/></button><strong>{labelDate(monday(day))} – {labelDate(addDays(monday(day),6))}</strong><button className="iconbutton" aria-label="Próxima semana" disabled={busy} onClick={()=>setDay(addDays(day,7))}><ChevronRight/></button></div><div className="diet-weekdays">{weekdays.map((w,i)=>{const d=addDays(monday(day),i);return <button key={d} disabled={busy} aria-pressed={d===day} onClick={()=>setDay(d)}><small>{w}</small><strong>{Number(d.slice(-2))}</strong></button>})}</div><button className="textbutton" disabled={busy} onClick={()=>setDay(civilDate())}>Hoje</button></div>
- {(current||entries.length>0||targetSet)&&<div className="diet-summary diet-daily-bento" role="group" aria-label="Consumo do dia"><Metric label="Calorias" actual={actual.energy_kcal} planned={reference('energy_kcal')} target={data.target?.energy_kcal!=null} unit="kcal"/><Metric label="Proteínas" actual={actual.protein_g} planned={reference('protein_g')} target={data.target?.protein_g!=null} unit="g"/>{['carbs_g','fat_g'].map(k=><Metric key={k} label={labels[k]} actual={actual[k]} planned={reference(k)} target={data.target?.[k]!=null} unit="g"/>)}</div>}
+ <div className="diet-date-bar">
+  <button type="button" className="iconbutton" aria-label="Dia anterior" disabled={busy} onClick={()=>setDay(addDays(day,-1))}><ChevronLeft size={20}/></button>
+  <div className="diet-date-center">
+   <strong>{dayHeading(day)}</strong>
+   {day!==civilDate()&&<button type="button" className="textbutton diet-today-btn" disabled={busy} onClick={()=>setDay(civilDate())}>Hoje</button>}
+  </div>
+  <button type="button" className="iconbutton" aria-label="Próximo dia" disabled={busy} onClick={()=>setDay(addDays(day,1))}><ChevronRight size={20}/></button>
+ </div>
+
+ {(current||entries.length>0||targetSet)&&<section className="diet-hero-flat" aria-label="Consumo do dia">
+  <div className="diet-hero-kcal">
+   <strong>{actual.energy_kcal.complete?num(actual.energy_kcal.value,0):actual.energy_kcal.value>0?'≥ '+num(actual.energy_kcal.value,0):'—'}</strong>
+   <span>{kcalRef?.complete?'/ '+num(kcalRef.value,0)+' kcal':'kcal'}</span>
+  </div>
+  {kcalRef?.complete&&kcalRef.value>0&&<div className="diet-hero-track" role="progressbar" aria-label="Calorias do dia" aria-valuemin={0} aria-valuemax={Math.round(kcalRef.value)} aria-valuenow={Math.round(actual.energy_kcal.value)}><span style={{width:kcalPct.toFixed(1)+'%'}}/></div>}
+  <p className="diet-hero-macros">
+   {[['P','protein_g'],['C','carbs_g'],['G','fat_g']].map(([abbr,k],idx)=>{
+    const ref=reference(k),val=actual[k];
+    const aText=val?.complete?num(val.value,0):val?.value>0?'≥'+num(val.value,0):'0';
+    const rText=ref?.complete?'/'+num(ref.value,0)+'g':'g';
+    return <span key={k}>{idx>0&&' · '}{abbr} {aText}{rText}</span>;
+   })}
+  </p>
+ </section>}
+
  {!current?<div className="diet-empty"><Utensils size={30}/><h2>Nenhum plano para este dia</h2><button className="primary wide" disabled={!connected} onClick={()=>{setSection('planning');go('plans')}}>Planos alimentares</button></div>:<>
- <div className="line diet-section"><div><h2>Refeições</h2><small>{current.name}</small></div><small>{registered}/{meals.length} registradas</small></div>
- {meals.map(m=>{const e=custom.get(m.id),checked=!e&&done.has(m.id),t=totals(e?.items||mealNutrients(m));return <article className="diet-meal" key={m.id}><div className="diet-meal-row"><button className="diet-meal-detail" aria-expanded={expanded===m.id} onClick={()=>setExpanded(expanded===m.id?null:m.id)}><span>{m.name}</span><small>{m.resolved.label}{m.resolved.state==='estimated'?' (prev.)':''} · {metric(t.energy_kcal,'kcal')}{e||checked?' · Registrada':''}</small></button><button className="diet-entry-action" disabled={busy||day>civilDate()||(!connected&&(!offlineEnabled||!!e))||operations.some(o=>o.mealId===m.id&&o.date===day)} onClick={()=>connected?editConsumption(m,e):confirmMeal(m,checked)}>{connected?(checked||e?'Editar':'Registrar'):(checked?'Desmarcar':e?'Registrada':'Registrar')}</button></div>{expanded===m.id&&<div className="diet-meal-items">{(e?.items||m.items).map((i,j)=><div className="line" key={i.id||j}><span>{i.food_name}</span><strong>{num(i.quantity,3)} {unitLabel[i.unit]}</strong></div>)}<small>{metric(t.protein_g,'g')} de proteína</small>{!e&&mealNutrients(m)!==m.items&&<small>Estimativa da refeição completa.</small>}{!e&&day<=civilDate()&&<button className="textbutton wide" disabled={busy||(!connected&&!offlineEnabled)||operations.some(o=>o.mealId===m.id&&o.date===day)} onClick={()=>confirmMeal(m,checked)}>{checked?'Desmarcar consumo':'Consumir como planejado'}</button>}{connected&&e&&<button className="textbutton wide" disabled={busy} onClick={()=>removeConsumption(e)}>Remover registro</button>}</div>}</article>})}
+ <div className="diet-section-flat"><span>Refeições · {registered}/{meals.length}</span><small>{current.name}</small></div>
+ <div className="diet-meal-list">
+  {meals.map(m=>{
+   const e=custom.get(m.id),checked=!e&&done.has(m.id),isDone=!!e||checked,t=totals(e?.items||mealNutrients(m));
+   const isOpen=expanded===m.id&&mealDraft?.mealId===m.id;
+   const rowBusy=busy||operations.some(o=>o.mealId===m.id&&o.date===day);
+   const canQuickCheck=!rowBusy&&day<=civilDate()&&(connected||(offlineEnabled&&!e));
+   const canEditMeal=connected&&day<=civilDate();
+   const live=isOpen?checklistTotals(mealDraft.rows,data.foods):null;
+   const kcalText=t.energy_kcal.complete?num(t.energy_kcal.value,0)+' kcal':t.energy_kcal.value>0?'≥ '+num(t.energy_kcal.value,0)+' kcal':'—';
+   return <article className={'diet-meal-flat'+(isDone?' is-recorded':'')+(isOpen?' is-open':'')} key={m.id}>
+    <div className="diet-meal-line">
+     <button type="button" className="diet-meal-trigger" aria-expanded={isOpen} onClick={()=>toggleMeal(m)}>
+      <span className="diet-meal-time">{mealTimeTag(m)}</span>
+      <span className="diet-meal-name">{m.name}</span>
+      <span className="diet-meal-kcal">{kcalText}</span>
+     </button>
+     <button
+      type="button"
+      className={'diet-quick-check'+(isDone?' is-checked':'')}
+      aria-label={(e?'Editar ':checked?'Desmarcar ':'Marcar ')+m.name}
+      disabled={!canQuickCheck}
+      onClick={()=>{if(e)toggleMeal(m);else confirmMeal(m,checked)}}
+     >
+      {isDone?<Check size={19} strokeWidth={2.3}/>:<span className="diet-check-ring" aria-hidden="true"/>}
+     </button>
+    </div>
+
+    {isOpen&&<div className="diet-meal-editor">
+     <div className="diet-exec-list">
+      {mealDraft.rows.map(row=>{
+       const rn=rowNutrients(row,data.foods);
+       const qInvalid=parseDecimal(row.quantity,{min:0.001})===null;
+       return <div className={'diet-exec-row'+(row.checked?' is-done':'')} key={row.key}>
+        <div className="diet-exec-info">
+         <strong>{row.foodName}</strong>
+         <small>{rn?.energy_kcal!=null?num(rn.energy_kcal,0)+' kcal':'— kcal'}{rn?.protein_g!=null?' · '+num(rn.protein_g,1)+'g P':''}</small>
+        </div>
+        <input
+         className="diet-qty-input"
+         inputMode="decimal"
+         aria-label={'Quantidade de '+row.foodName}
+         aria-invalid={qInvalid||undefined}
+         disabled={!canEditMeal||busy}
+         value={row.quantity}
+         onChange={ev=>{const val=ev.target.value;setMealDraft(cur=>cur?{...cur,rows:cur.rows.map(r=>r.key===row.key?{...r,quantity:val}:r)}:cur)}}
+        />
+        <span className="diet-qty-unit">{unitLabel[row.unit]||row.unit}</span>
+        <button
+         type="button"
+         className={'row-check'+(row.checked?' is-checked':'')}
+         aria-label={(row.checked?'Desmarcar ':'Marcar ')+row.foodName}
+         aria-pressed={row.checked}
+         disabled={!canEditMeal||busy}
+         onClick={()=>setMealDraft(cur=>cur?{...cur,rows:cur.rows.map(r=>r.key===row.key?{...r,checked:!r.checked}:r)}:cur)}
+        >
+         <Check size={18}/>
+        </button>
+       </div>;
+      })}
+     </div>
+
+     {canEditMeal&&(inlineNewFood?<DietFoodForm initial={inlineNewFood} busy={busy} onCancel={()=>setInlineNewFood(null)} onSave={async item=>{
+      const saved=await saveDraftFood(item);
+      if(!saved)return;
+      setInlineNewFood(null);setInlinePickerMealId(null);
+      const q=saved.measures?.serving?1:saved.basis_quantity,u=saved.measures?.serving?'serving':saved.basis_unit;
+      setMealDraft(cur=>cur?{...cur,rows:[...cur.rows,{key:'n:'+crypto.randomUUID(),foodId:saved.id,foodName:saved.name,unit:u,quantity:String(q),checked:true}]}:cur);
+     }}/>:inlinePickerMealId===m.id?<DietItemPicker foods={data.foods} catalog={data.catalog} recipes={data.recipes} busy={busy} onCreate={name=>setInlineNewFood(blankFood(name))} onClose={()=>setInlinePickerMealId(null)} onPick={async(picked,q,u)=>{
+      if(picked.recipe){
+       try{
+        const rItems=recipePortion(picked.recipe,q),byId=new Map(data.foods.map(f=>[f.id,f]));
+        const added=rItems.map(ri=>({key:'n:'+crypto.randomUUID(),foodId:ri.foodId,foodName:byId.get(ri.foodId)?.name||picked.recipe.name,unit:ri.unit,quantity:String(ri.quantity),checked:true}));
+        setMealDraft(cur=>cur&&cur.rows.length+added.length<=40?{...cur,rows:[...cur.rows,...added]}:cur);
+        setInlinePickerMealId(null);
+       }catch(err){setError(err.message)}
+       return;
+      }
+      const foodRow=picked.owned?picked:await addCatalogFood(picked);
+      if(!foodRow)return;
+      setMealDraft(cur=>cur&&cur.rows.length<40?{...cur,rows:[...cur.rows,{key:'n:'+crypto.randomUUID(),foodId:foodRow.id,foodName:foodRow.name,unit:u,quantity:String(q),checked:true}]}:cur);
+      setInlinePickerMealId(null);
+     }}/>:<button type="button" className="textbutton wide diet-add-food" disabled={busy||mealDraft.rows.length>=40} onClick={()=>setInlinePickerMealId(m.id)}><Plus size={18}/> Adicionar alimento</button>)}
+
+     {canEditMeal&&live&&!inlinePickerMealId&&!inlineNewFood&&<div className="diet-meal-save-bar">
+      <span className="diet-meal-live-total">
+       <strong>{live.checkedCount?num(live.totals.energy_kcal.value,0)+' kcal':'Nenhum item'}</strong>
+       {live.checkedCount>0&&live.totals.protein_g.complete&&<small> · {num(live.totals.protein_g.value,1)} g prot</small>}
+      </span>
+      <button type="button" className="primary diet-meal-save-btn" disabled={rowBusy||live.invalidCount>0} onClick={()=>saveMealChecklist(m,e,checked)}>
+       {busy?'Salvando…':'Salvar'}
+      </button>
+     </div>}
+
+     {!connected&&offlineEnabled&&day<=civilDate()&&!e&&<button type="button" className="textbutton wide" disabled={rowBusy} onClick={()=>confirmMeal(m,checked)}>{checked?'Desmarcar consumo':'Consumir como planejado'}</button>}
+    </div>}
+   </article>;
+  })}
+ </div>
  </>}
- {extras.length>0&&<div className="line diet-section"><h2>Refeições avulsas</h2></div>}{extras.map(e=><article className="diet-meal" key={e.id}><div className="diet-meal-row"><button className="diet-check checked" aria-label={'Editar '+e.name} disabled={busy||!connected} onClick={()=>editConsumption(null,e)}><Check size={20}/></button><button className="diet-meal-detail" disabled={busy||!connected} onClick={()=>editConsumption(null,e)}><span>{e.name}</span><small>{metric(totals(e.items).energy_kcal,'kcal')}</small></button><button className="iconbutton" disabled={busy||!connected} aria-label={'Remover '+e.name} onClick={()=>removeConsumption(e)}><Trash2 size={18}/></button></div></article>)}
- {connected&&day<=civilDate()&&<button className="textbutton wide" disabled={busy} onClick={()=>editConsumption()}>+ Registrar refeição avulsa</button>}
+
+ {extras.length>0&&<>
+  <div className="diet-section-flat"><span>Fora do plano</span></div>
+  <div className="diet-meal-list">
+   {extras.map(e=><article className="diet-meal-flat is-recorded" key={e.id}><div className="diet-meal-line"><button type="button" className="diet-meal-trigger" disabled={busy||!connected} onClick={()=>editConsumption(null,e)}><span className="diet-meal-time">Extra</span><span className="diet-meal-name">{e.name}</span><span className="diet-meal-kcal">{num(totals(e.items).energy_kcal.value,0)} kcal</span></button><button type="button" className="iconbutton" disabled={busy||!connected} aria-label={'Remover '+e.name} onClick={()=>removeConsumption(e)}><Trash2 size={17}/></button></div></article>)}
+  </div>
+ </>}
+
  {data.weight&&<button className="diet-plan-card diet-weight-context" onClick={onWeight} disabled={!connected||!onWeight}><div><small>Última pesagem</small><strong>{formatWeight(data.weight.grams)} kg</strong><small>{labelDate(data.weight.date)}</small></div><ChevronRight/></button>}
  </>}
  </>}
@@ -167,5 +330,5 @@ export default function DietScreen({userId,connected,offlineEnabled=false,routin
  {mealPicker===i?<DietItemPicker foods={data.foods} catalog={data.catalog} recipes={data.recipes} busy={busy} onPick={(row,quantity,unit)=>pickPlanItem(i,row,quantity,unit)} onClose={()=>setMealPicker(null)}/>:<button type="button" className="textbutton wide" disabled={m.items.length>=40} onClick={()=>setMealPicker(i)}>Adicionar alimento ou receita</button>}</section>})}
  <button type="button" className="textbutton wide" disabled={plan.meals.length>=20} onClick={()=>setPlan(p=>({...p,meals:[...p.meals,blankMeal()]}))}>+ Nova refeição</button><button type="submit" className="primary wide" disabled={busy}>{busy?'Publicando…':'Publicar plano'}</button></form>}
  {error&&<p className="error" role="alert">{error}</p>}{notice&&<p role="status" className="muted">{notice}</p>}
- </div>}</main>
+ </div>}{screen==='home'&&section==='meals'&&connected&&data&&day<=civilDate()&&<div className="diet-register-bar"><button type="button" className="primary wide diet-register-cta" disabled={busy} onClick={()=>editConsumption()}><Plus size={19}/> Registrar</button></div>}</main>
 }

@@ -202,9 +202,20 @@ html[data-keyboard-open] #app-viewport .routine-footer,html[data-keyboard-open] 
 .tab-dot{position:absolute;top:0;right:0;width:8px;height:8px;border-radius:50%;border:1.5px solid #181a20}
 .tab-dot.active-dot{background:#80b5ff}
 .tab-dot.alert-dot{background:#f3ba64}
-#app-viewport main:has(~ .app-tabbar){padding-bottom:calc(80px + var(--screen-bottom-gap))}
+#app-viewport:has(.app-tabbar) main{padding-bottom:calc(80px + var(--screen-bottom-gap))}
+#app-viewport:has(.diet-register-bar) main.diet-main{padding-bottom:calc(146px + var(--screen-bottom-gap))}
 #app-viewport:has(.app-tabbar){scroll-padding-bottom:calc(80px + var(--screen-bottom-gap))}
-html[data-keyboard-open] #app-viewport .app-tabbar{display:none}
+#app-viewport:has(.diet-register-bar){scroll-padding-bottom:calc(146px + var(--screen-bottom-gap))}
+html[data-keyboard-open] #app-viewport .app-tabbar,
+html[data-keyboard-open] #app-viewport .diet-register-bar{display:none}
+#app-viewport .diet-register-bar{
+ position:fixed;
+ inset:auto var(--safe-right) calc(var(--visible-bottom) + 66px) var(--safe-left);
+ max-width:660px;margin:0 auto;padding:12px var(--page-gutter) 10px;
+ background:linear-gradient(to top,#101114 75%,transparent);
+ z-index:4;pointer-events:none;
+}
+#app-viewport .diet-register-bar button{pointer-events:auto;min-height:48px;border-radius:14px}
 
 .routine-head-actions{display:flex;align-items:center;gap:4px;flex:none}
 .routine-plus-btn{background:#26394f;color:#a5caff;border-radius:50%}
