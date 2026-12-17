@@ -167,3 +167,46 @@ html[data-keyboard-open] #app-viewport .routine-footer,html[data-keyboard-open] 
 .cycle-undo-actions button{min-height:38px;padding:6px 10px;font-size:13px}
 .cycle-reorder-list{display:grid;gap:8px;padding:8px 0 12px}
 @media(max-width:360px){.cycle-week-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Screen transitions, persistent bottom tab bar, and header polish (zero :hover). */
+.app-stage{min-height:100%;transition:opacity 110ms ease-out}
+.app-stage.stage-leaving{opacity:0;pointer-events:none}
+.app-stage.stage-tab{animation:stage-tab-in 210ms cubic-bezier(.2,1,.3,1) both}
+.app-stage.stage-push{animation:stage-push-in 240ms cubic-bezier(.2,1,.3,1) both}
+.app-stage.stage-pop{animation:stage-pop-in 220ms cubic-bezier(.2,1,.3,1) both}
+.diet-stage{animation:stage-tab-in 200ms cubic-bezier(.2,1,.3,1) both}
+@keyframes stage-tab-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes stage-push-in{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+@keyframes stage-pop-in{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:none}}
+
+#app-viewport:has(main.minimal-main) .app-stage,
+#app-viewport:has(main.library-main) .app-stage{height:100%;min-height:0}
+#app-viewport:has(.app-tabbar) main.minimal-main .home-scroll{padding-bottom:calc(88px + var(--screen-bottom-gap))}
+
+#app-viewport .app-tabbar{
+ position:fixed;
+ inset:auto var(--safe-right) var(--visible-bottom) var(--safe-left);
+ width:auto;max-width:660px;margin:0 auto;z-index:5;
+ background:#181a20;border-top:1px solid #2c303a;
+ padding:6px 8px;
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;
+}
+#app-viewport .app-tabbar button{
+ background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ gap:3px;min-height:54px;padding:6px 4px;border-radius:14px;
+ color:#98a2b3;font-size:11px;font-weight:500;-webkit-tap-highlight-color:transparent;
+}
+#app-viewport .app-tabbar button:active{background:#24272e}
+#app-viewport .app-tabbar button[aria-current=page]{background:#202c44;color:#80b5ff}
+.tab-icon-wrap{position:relative;display:inline-flex;align-items:center;justify-content:center;width:28px;height:24px}
+.tab-dot{position:absolute;top:0;right:0;width:8px;height:8px;border-radius:50%;border:1.5px solid #181a20}
+.tab-dot.active-dot{background:#80b5ff}
+.tab-dot.alert-dot{background:#f3ba64}
+#app-viewport main:has(~ .app-tabbar){padding-bottom:calc(80px + var(--screen-bottom-gap))}
+#app-viewport:has(.app-tabbar){scroll-padding-bottom:calc(80px + var(--screen-bottom-gap))}
+html[data-keyboard-open] #app-viewport .app-tabbar{display:none}
+
+.routine-head-actions{display:flex;align-items:center;gap:4px;flex:none}
+.routine-plus-btn{background:#26394f;color:#a5caff;border-radius:50%}
+.editor-header{margin-bottom:16px}
+@media(prefers-reduced-motion:reduce){.app-stage,.app-stage.stage-tab,.app-stage.stage-push,.app-stage.stage-pop,.diet-stage{animation:none!important;transition:none!important}}

@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState,useRef} from 'react';
-import {ArrowLeft,Plus,ChevronLeft,ChevronRight,Check,Utensils,BookOpen,Apple,Trash2,ArrowUp,ArrowDown,Search,CalendarDays,CookingPot,ShoppingBasket,FileUp} from 'lucide-react';
+import {ArrowLeft,Plus,ChevronLeft,ChevronRight,Check,Utensils,BookOpen,Apple,Trash2,ArrowUp,ArrowDown,Search,Target,CookingPot,ShoppingBasket,FileUp} from 'lucide-react';
 import {civilDate,addDays,monday,parseDecimal,totals,portionNutrients,numberLabel,unitLabel,nutrientKeys,foodUnits} from '../lib/diet-model.mjs';
 import {NumberField,DateField,TimeField,DurationField,UnitField,WeekdayField} from './diet-fields';
 import DietLogistics from './diet-logistics';
@@ -32,13 +32,14 @@ function Metric({label,actual,planned,unit,hero=false,target=false}){
  const progress=known&&planned.value>0?Math.min(100,100*actual.value/planned.value):0;
  return <article className={'diet-metric '+(hero?'diet-hero':'')}><small>{label}</small><strong>{metric(actual,unit)}</strong><span className="muted">{planned?.complete?'de '+num(planned.value)+' '+unit+(target?' de meta':' planejados'):'Sem referência'}</span>{actual&&!actual.complete&&<small>Dados parciais</small>}{known&&planned.value>0&&target&&<small>{actual.value<planned.value?'Faltam '+num(planned.value-actual.value)+' '+unit:actual.value>planned.value?'Acima da meta em '+num(actual.value-planned.value)+' '+unit:'Meta atingida'}</small>}{known&&planned.value>0&&<progress aria-label={label+' · progresso'} max={100} value={progress}/>}</article>
 }
-export default function DietScreen({userId,connected,offlineEnabled=false,routines=[],groups=[],history=[],draft=null,clock,onBack,onWeight,initialDay}){
+export default function DietScreen({userId,connected,offlineEnabled=false,routines=[],groups=[],history=[],draft=null,clock,onBack,onWeight,initialDay,onSubScreenChange}){
  const [section,setSection]=useState('meals');
  const [day,setDay]=useState(()=>initialDay||civilDate()),[data,setData]=useState(null),[screen,setScreen]=useState('home'),[expanded,setExpanded]=useState(null),[food,setFood]=useState(null),[plan,setPlan]=useState(null),[mealPicker,setMealPicker]=useState(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[retry,setRetry]=useState(0);
  const [operations,setOperations]=useState([]);
  const [extra,setExtra]=useState(null),[importFile,setImportFile]=useState(null),[importConfirmed,setImportConfirmed]=useState(false);
  const lock=useRef(false),generation=useRef(0),active=useRef(true);
  useEffect(()=>{active.current=true;return()=>{active.current=false;generation.current++}},[]);
+ useEffect(()=>{onSubScreenChange?.(screen!=='home');return()=>onSubScreenChange?.(false)},[screen,onSubScreenChange]);
  const request=async({body,version,signal,target=day,endpoint=''}={})=>{
   const params=new URLSearchParams({day:target,zone:zone()});if(version)params.set('version',version);
   const r=await fetch('/api/diet'+endpoint+'?'+params,{method:body?'POST':'GET',cache:'no-store',signal,headers:{'X-Bulbulks-Account':userId,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
@@ -119,8 +120,9 @@ export default function DietScreen({userId,connected,offlineEnabled=false,routin
  const confirmableMeal=screen==='consume'&&connected&&day<=civilDate()&&!extra?.previousEntry?meals.find(m=>m.id===extra?.mealId&&!done.has(m.id)&&!operations.some(o=>o.mealId===m.id&&o.date===day)):null;
  const targetSet=nutrientKeys.some(k=>data?.target?.[k]!=null);
  const title={home:'Dieta',foods:'Alimentos',food:'Alimento',plans:'Planos alimentares',plan:'Editar plano',shopping:'Compras',prep:'Preparos',recipes:'Receitas',recipe:'Editar receita',target:'Metas nutricionais',consume:'Registrar consumo',import:'Importar Minha Dieta'}[screen];
- return <main className="destination-main diet-main"><header className="destination-header"><button className="iconbutton" aria-label="Voltar" onClick={back} disabled={busy}><ArrowLeft size={23}/></button><h1>{title}</h1>{screen==='foods'&&<button className="iconbutton diet-plus" aria-label="Novo alimento" disabled={!connected||busy} onClick={()=>editFood(null)}><Plus/></button>}{screen==='plans'&&<button className="iconbutton diet-plus" aria-label="Novo plano" disabled={!connected||busy} onClick={createPlan}><Plus/></button>}</header>
- {!connected&&!offlineEnabled?<div className="flat-empty"><p>Conecte-se à internet para acessar a dieta.</p><small>Ative o modo offline no Perfil para usar o diário neste aparelho.</small></div>:loading?<div aria-label="Carregando dieta" className="diet-skeleton"><div/><div/><div/></div>:!data?<div className="flat-empty"><p role="alert">{error||(!connected?'Este dia ainda não foi salvo neste aparelho.':'Não foi possível carregar a dieta.')}</p><button className="textbutton" onClick={()=>setRetry(x=>x+1)}>Tentar novamente</button>{!connected&&<><div className="line"><button className="iconbutton" aria-label="Dia anterior" onClick={()=>setDay(addDays(day,-1))}><ChevronLeft/></button><strong>{labelDate(day)}</strong><button className="iconbutton" aria-label="Próximo dia" onClick={()=>setDay(addDays(day,1))}><ChevronRight/></button></div><button className="textbutton" onClick={()=>setDay(civilDate())}>Hoje</button></>}</div>:<>
+ const showBack=screen!=='home'||section==='planning';
+ return <main className="destination-main diet-main"><header className="destination-header">{showBack&&<button className="iconbutton" aria-label="Voltar" onClick={back} disabled={busy}><ArrowLeft size={23}/></button>}<h1>{title}</h1>{screen==='foods'&&<button className="iconbutton diet-plus" aria-label="Novo alimento" disabled={!connected||busy} onClick={()=>editFood(null)}><Plus/></button>}{screen==='plans'&&<button className="iconbutton diet-plus" aria-label="Novo plano" disabled={!connected||busy} onClick={createPlan}><Plus/></button>}</header>
+ {!connected&&!offlineEnabled?<div className="flat-empty"><p>Conecte-se à internet para acessar a dieta.</p><small>Ative o modo offline no Perfil para usar o diário neste aparelho.</small></div>:loading?<div aria-label="Carregando dieta" className="diet-skeleton"><div/><div/><div/></div>:!data?<div className="flat-empty"><p role="alert">{error||(!connected?'Este dia ainda não foi salvo neste aparelho.':'Não foi possível carregar a dieta.')}</p><button className="textbutton" onClick={()=>setRetry(x=>x+1)}>Tentar novamente</button>{!connected&&<><div className="line"><button className="iconbutton" aria-label="Dia anterior" onClick={()=>setDay(addDays(day,-1))}><ChevronLeft/></button><strong>{labelDate(day)}</strong><button className="iconbutton" aria-label="Próximo dia" onClick={()=>setDay(addDays(day,1))}><ChevronRight/></button></div><button className="textbutton" onClick={()=>setDay(civilDate())}>Hoje</button></>}</div>:<div key={screen+':'+section} className="diet-stage">
  {screen==='home'&&<>
  {!connected&&<p className="diet-sync-note" role="status">Offline · só a confirmação de refeições está disponível.</p>}
  {operations.length>0&&<div className="diet-sync-note" role="status">{operations.filter(o=>o.state==='pending').length} alteração(ões) pendente(s){connected&&<button className="textbutton" disabled={busy} onClick={()=>setRetry(n=>n+1)}>Sincronizar</button>}{operations.filter(o=>o.state==='blocked').map(o=><div key={o.operationId}><small>{o.reason}</small><button className="textbutton" disabled={!connected||busy} onClick={()=>discardConflict(o)}>Manter servidor</button></div>)}</div>}
@@ -135,7 +137,7 @@ export default function DietScreen({userId,connected,offlineEnabled=false,routin
   {[
    ['Alimentos',Apple,()=>go('foods')],
    ['Receitas',Utensils,()=>go('recipes')],
-   ['Metas nutricionais',CalendarDays,editTarget],
+   ['Metas nutricionais',Target,editTarget],
    ['Compras',ShoppingBasket,()=>go('shopping')],
    ['Preparos',CookingPot,()=>go('prep')],
    ['Importar Minha Dieta',FileUp,()=>{setImportFile(null);setImportConfirmed(false);go('import')}]
@@ -165,5 +167,5 @@ export default function DietScreen({userId,connected,offlineEnabled=false,routin
  {mealPicker===i?<DietItemPicker foods={data.foods} catalog={data.catalog} recipes={data.recipes} busy={busy} onPick={(row,quantity,unit)=>pickPlanItem(i,row,quantity,unit)} onClose={()=>setMealPicker(null)}/>:<button type="button" className="textbutton wide" disabled={m.items.length>=40} onClick={()=>setMealPicker(i)}>Adicionar alimento ou receita</button>}</section>})}
  <button type="button" className="textbutton wide" disabled={plan.meals.length>=20} onClick={()=>setPlan(p=>({...p,meals:[...p.meals,blankMeal()]}))}>+ Nova refeição</button><button type="submit" className="primary wide" disabled={busy}>{busy?'Publicando…':'Publicar plano'}</button></form>}
  {error&&<p className="error" role="alert">{error}</p>}{notice&&<p role="status" className="muted">{notice}</p>}
- </>}</main>
+ </div>}</main>
 }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BODY_PARTS,
+  BODY_CALLOUTS,
   PART_KEYS,
   SLUG_TO_PART,
   ACTIVE_SLUGS,
@@ -10,6 +11,7 @@ import {
   parseCm,
   formatCm,
   formatDeltaCm,
+  formatTickerDelta,
   summarizeParts,
   buildHighlighterData,
   summarizeMeasurementsForMcp
@@ -81,4 +83,29 @@ test('summarizeParts and summarizeMeasurementsForMcp compute deltas and bilatera
   assert.equal(armMcp.diferenca_cm, 0.3);
   const calfMcp = mcp.por_regiao.find(r => r.chave === 'calf');
   assert.equal(calfMcp.esquerdo_cm, null);
+});
+
+test('lastDeltaMm tracks last-vs-previous across gaps, formatTickerDelta formats arrows, and BODY_CALLOUTS covers all 9 regions', () => {
+  const now = Date.parse('2026-12-17T12:00:00Z');
+  const rows = [
+    { id: '1', part: 'waist', side: 'center', value_mm: 860, measured_at: '2026-09-01T12:00:00Z', note: '' },
+    { id: '2', part: 'waist', side: 'center', value_mm: 845, measured_at: '2026-12-17T12:00:00Z', note: '' },
+    { id: '3', part: 'arm', side: 'left', value_mm: 375, measured_at: '2026-08-01T12:00:00Z', note: '' },
+    { id: '4', part: 'arm', side: 'left', value_mm: 380, measured_at: '2026-12-17T12:00:00Z', note: '' },
+    { id: '5', part: 'arm', side: 'right', value_mm: 370, measured_at: '2026-08-01T12:00:00Z', note: '' },
+    { id: '6', part: 'arm', side: 'right', value_mm: 370, measured_at: '2026-12-17T12:00:00Z', note: '' }
+  ];
+  const s = summarizeParts(rows, 30, now);
+  assert.equal(s.waist.deltaMm, null);
+  assert.equal(s.waist.lastDeltaMm, -15);
+  assert.equal(s.arm.left.lastDeltaMm, 5);
+  assert.equal(s.arm.right.lastDeltaMm, 0);
+
+  assert.deepEqual(formatTickerDelta(5), { direction: 'up', arrow: '▲', text: '0,5' });
+  assert.deepEqual(formatTickerDelta(-15), { direction: 'down', arrow: '▼', text: '1,5' });
+  assert.equal(formatTickerDelta(0), null);
+  assert.equal(formatTickerDelta(null), null);
+
+  const covered = new Set([...BODY_CALLOUTS.front, ...BODY_CALLOUTS.back].map(c => c.key));
+  for (const key of PART_KEYS) assert.ok(covered.has(key), `Missing callout for ${key}`);
 });

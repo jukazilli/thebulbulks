@@ -1,15 +1,16 @@
 'use client';
 import {useState,useEffect,useRef,useId,useMemo} from 'react';
 import Body from 'react-muscle-highlighter';
-import {ArrowLeft,Plus,Minus,Ruler,ChevronRight,X,UserRound} from 'lucide-react';
+import {Plus,Minus,Ruler,ChevronRight,X,UserRound} from 'lucide-react';
 import {localDateTime} from '../lib/weight.mjs';
 import {
  BODY_PARTS,
+ BODY_CALLOUTS,
  PART_BY_KEY,
  SLUG_TO_PART,
  parseCm,
  formatCm,
- formatDeltaCm,
+ formatTickerDelta,
  summarizeParts,
  buildHighlighterData
 } from '../lib/measurements.mjs';
@@ -18,15 +19,36 @@ import './measurements.css';
 const periods=[['30D',30],['90D',90],['1A',365],['Tudo',0]];
 const dateLabel=(v,options={day:'numeric',month:'short',year:'numeric'})=>new Date(v).toLocaleDateString('pt-BR',options);
 
+function Ticker({diffMm,compact=false}){
+ const t=formatTickerDelta(diffMm);
+ if(!t)return null;
+ return <span className={'meas-ticker '+t.direction}>{t.arrow}{compact?'':' '}{t.text}</span>;
+}
+
 function Sheet({title,onClose,children,busy}){
- const ref=useRef(null),id=useId();
+ const ref=useRef(null),timer=useRef(null),closing=useRef(false),touch=useRef(null),latest=useRef(onClose),[leaving,setLeaving]=useState(false),id=useId();
+ latest.current=onClose;
  useEffect(()=>{
-  const el=ref.current,prev=document.activeElement;
+  const el=ref.current,prev=document.activeElement,oldOverflow=document.body.style.overflow;
   el.showModal();
-  return()=>{if(el.open)el.close();if(prev?.isConnected)prev.focus({preventScroll:true})};
+  document.body.style.overflow='hidden';
+  return()=>{clearTimeout(timer.current);if(el.open)el.close();document.body.style.overflow=oldOverflow;if(prev?.isConnected)prev.focus({preventScroll:true})};
  },[]);
- return <dialog ref={ref} className="navigation-sheet measurements-sheet" aria-labelledby={id} onCancel={e=>{e.preventDefault();if(!busy)onClose()}} onClick={e=>{if(!busy&&e.target===ref.current){const r=ref.current.getBoundingClientRect();if(e.clientY<r.top||e.clientX<r.left||e.clientX>r.right||e.clientY>r.bottom)onClose()}}}>
-  <div className="sheet-header"><span className="sheet-handle"/><button className="iconbutton sheet-close" aria-label="Fechar" disabled={busy} onClick={onClose}><X size={22}/></button></div>
+ function dismiss(){
+  if(closing.current||busy)return;
+  closing.current=true;
+  setLeaving(true);
+  const delay=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:200;
+  timer.current=setTimeout(()=>{
+   if(ref.current?.open)ref.current.close();
+   latest.current?.();
+  },delay);
+ }
+ return <dialog ref={ref} className={'navigation-sheet measurements-sheet'+(leaving?' sheet-leaving':'')} aria-labelledby={id} onCancel={e=>{e.preventDefault();dismiss()}} onClick={e=>{if(e.target===ref.current){const r=ref.current.getBoundingClientRect();if(e.clientY<r.top||e.clientX<r.left||e.clientX>r.right||e.clientY>r.bottom)dismiss()}}}>
+  <div className="sheet-header">
+   <div className="sheet-handle-area" aria-hidden="true" onPointerDown={e=>{touch.current=e.clientY;e.currentTarget.setPointerCapture(e.pointerId)}} onPointerUp={e=>{if(touch.current!==null&&e.clientY-touch.current>40)dismiss();touch.current=null}} onPointerCancel={()=>{touch.current=null}}><span className="sheet-handle"/></div>
+   <button className="iconbutton sheet-close" aria-label="Fechar" disabled={busy||leaving} onClick={dismiss}><X size={22}/></button>
+  </div>
   <h2 id={id}>{title}</h2>
   {children}
  </dialog>;
@@ -287,10 +309,11 @@ export default function MeasurementsScreen({userId,connected,onBack}){
  const parsedRight=activePart?.bilateral?parseCm(form.right):null;
  const liveDiffMm=parsedLeft&&parsedRight?Math.abs(parsedLeft-parsedRight):activeSummary?.asymmetryMm??null;
 
+ const callouts=BODY_CALLOUTS[viewSide]||[];
+
  return <main className="destination-main meas-main">
   <header className="destination-header">
-   <button className="iconbutton" aria-label="Voltar para Hoje" onClick={onBack}><ArrowLeft size={23}/></button>
-   <h1>Medidas</h1>
+   <h1>Medidas <small className="meas-unit-badge">cm</small></h1>
    <button className="iconbutton meas-plus" aria-label="Registrar várias medidas" disabled={!connected||!data} onClick={openBatch}><Plus size={25}/></button>
   </header>
 
@@ -305,56 +328,65 @@ export default function MeasurementsScreen({userId,connected,onBack}){
     </button>
    </div>
 
-   <section className="meas-body-card" aria-label="Mapa corporal interativo">
-    <div className="meas-body-stage">
-     <Body
-      data={highlighterData}
-      side={viewSide}
-      gender={gender}
-      scale={1.45}
-      border="#454e5e"
-      defaultFill="#232832"
-      defaultStroke="#3b4454"
-      defaultStrokeWidth={0.9}
-      onBodyPartPress={(b,clickedSide)=>{
-       const key=SLUG_TO_PART[b?.slug];
-       if(key)openRegion(key,clickedSide||null);
-      }}
-     />
-    </div>
-    <p className="meas-body-hint">Toque em uma região do corpo para registrar ou ver evolução.</p>
-    <div className="meas-body-legend" aria-hidden="true">
-     <span><i className="dot recorded"/>Registrada</span>
-     <span><i className="dot idle"/>Sem registro</span>
-    </div>
-   </section>
+   <section className="meas-map-wrap" aria-label="Mapa corporal de medidas">
+    <div key={viewSide+'-'+gender} className="meas-map-stage">
+     <div className="meas-body-figure">
+      <Body
+       data={highlighterData}
+       side={viewSide}
+       gender={gender}
+       scale={1.45}
+       border="#454e5e"
+       defaultFill="#232832"
+       defaultStroke="#3b4454"
+       defaultStrokeWidth={0.9}
+       onBodyPartPress={(b,clickedSide)=>{
+        const key=SLUG_TO_PART[b?.slug];
+        if(key)openRegion(key,clickedSide||null);
+       }}
+      />
+     </div>
 
-   <section className="meas-summary" aria-label="Resumo das regiões">
-    <div className="line"><h2>Resumo</h2><small className="muted">Variação · 30D</small></div>
-    {BODY_PARTS.map(p=>{
-     const s=summary[p.key];
-     let valueText='—',deltaMm=null;
-     if(p.bilateral){
-      const l=s.left.latest?formatCm(s.left.latest.value_mm):'—';
-      const r=s.right.latest?formatCm(s.right.latest.value_mm):'—';
-      valueText=s.left.latest||s.right.latest?`E ${l} · D ${r} cm`:'—';
-      deltaMm=s.right.deltaMm??s.left.deltaMm;
-     }else if(s.latest){
-      valueText=formatCm(s.latest.value_mm)+' cm';
-      deltaMm=s.deltaMm;
-     }
-     const deltaText=deltaMm!==null?formatDeltaCm(deltaMm):'';
-     return <button key={p.key} className="meas-summary-row" onClick={()=>openRegion(p.key)}>
-      <span className="meas-summary-name">{p.label}</span>
-      <span className="meas-summary-val">
-       <strong>{valueText}</strong>
-       {deltaText&&<small className={deltaMm>0?'meas-delta-up':deltaMm<0?'meas-delta-down':'muted'}>{deltaText}</small>}
-      </span>
-      <ChevronRight size={18}/>
-     </button>;
-    })}
+     <svg className="meas-leader-svg" viewBox="0 0 360 440" aria-hidden="true">
+      {callouts.map(c=>{
+       const part=PART_BY_KEY[c.key];
+       const s=summary[c.key];
+       const hasVal=part.bilateral?!!(s.left.latest||s.right.latest):!!s.latest;
+       const isLeft=c.side==='left';
+       const endX=isLeft?102:258;
+       const elbowX=isLeft?Math.min(c.ax-12,118):Math.max(c.ax+12,242);
+       return <g key={c.key} className={hasVal?'meas-leader is-recorded':'meas-leader'}>
+        <polyline points={`${c.ax},${c.ay} ${elbowX},${c.ly} ${endX},${c.ly}`} fill="none" strokeDasharray="2 3"/>
+        <circle cx={c.ax} cy={c.ay} r="3"/>
+       </g>;
+      })}
+     </svg>
+
+     {callouts.map(c=>{
+      const part=PART_BY_KEY[c.key];
+      const s=summary[c.key];
+      const hasVal=part.bilateral?!!(s.left.latest||s.right.latest):!!s.latest;
+      return <button
+       type="button"
+       key={c.key}
+       className={'meas-callout meas-callout-'+c.side+(hasVal?' is-recorded':'')}
+       style={{top:(c.ly/440*100).toFixed(2)+'%'}}
+       onClick={()=>openRegion(c.key)}
+      >
+       <span className="meas-callout-label">{part.shortLabel}</span>
+       {part.bilateral?(
+        hasVal?<span className="meas-callout-bilateral">
+         {s.left.latest&&<span className="meas-callout-side"><small>E</small><strong>{formatCm(s.left.latest.value_mm)}</strong><Ticker diffMm={s.left.lastDeltaMm} compact/></span>}
+         {s.right.latest&&<span className="meas-callout-side"><small>D</small><strong>{formatCm(s.right.latest.value_mm)}</strong><Ticker diffMm={s.right.lastDeltaMm} compact/></span>}
+        </span>:<span className="meas-callout-empty">—</span>
+       ):(
+        s.latest?<span className="meas-callout-val"><strong>{formatCm(s.latest.value_mm)}</strong><Ticker diffMm={s.lastDeltaMm}/></span>:<span className="meas-callout-empty">—</span>
+       )}
+      </button>;
+     })}
+    </div>
    </section>
-   {feedback&&<p role="status" className="muted">{feedback}</p>}
+   {feedback&&<p role="status" className="muted meas-feedback">{feedback}</p>}
   </>}
 
   {sheet?.type==='region'&&activePart&&activeSummary&&<Sheet title={activePart.label} onClose={closeSheet} busy={busy}>
@@ -426,7 +458,6 @@ export default function MeasurementsScreen({userId,connected,onBack}){
 
   {sheet?.type==='batch'&&batchForm&&<Sheet title="Check-in de medidas" onClose={closeSheet} busy={busy}>
    <form onSubmit={submitBatch} className="meas-form">
-    <p className="muted">Preencha apenas as regiões que mediu hoje (em cm).</p>
     <label>Data e horário<input type="datetime-local" required value={batchForm.when} onChange={e=>setBatchForm(b=>({...b,when:e.target.value}))}/></label>
     <div className="meas-batch-list">
      {BODY_PARTS.map(p=>{
