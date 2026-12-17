@@ -1,0 +1,90 @@
+/* Body measurements screen & interactive map (touch-only feedback, zero :hover). */
+.meas-main{--meas-blue:#80b5ff;--meas-mint:#75d6a5}
+.meas-plus{background:#26394f;color:#a5caff;border-radius:50%}
+.meas-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.meas-side-toggle{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:999px;background:#1b1e24;border:1px solid #30343d}
+.meas-side-toggle button{min-height:40px;border-radius:999px;background:transparent;color:#b9c0cc;font-size:14px;padding:6px 12px}
+.meas-side-toggle button[aria-pressed=true]{background:#26394f;color:#a5caff}
+.meas-gender-btn{min-height:44px;padding:8px 12px;border-radius:999px;background:#1b1e24;border:1px solid #30343d;color:#b9c0cc;font-size:13px;gap:6px;flex:none}
+.meas-gender-btn:active{background:#26394f;color:#a5caff}
+
+.meas-body-card{display:grid;justify-items:center;gap:10px;padding:8px 0 18px}
+.meas-body-stage{display:flex;justify-content:center;align-items:center;width:100%;max-width:340px}
+.meas-body-stage svg{max-width:100%;height:auto;max-height:420px;touch-action:manipulation}
+.meas-body-stage path{-webkit-tap-highlight-color:transparent;cursor:default}
+.meas-body-stage path#deltoids,
+.meas-body-stage path#chest,
+.meas-body-stage path#biceps,
+.meas-body-stage path#triceps,
+.meas-body-stage path#forearm,
+.meas-body-stage path#obliques,
+.meas-body-stage path#abs,
+.meas-body-stage path#gluteal,
+.meas-body-stage path#quadriceps,
+.meas-body-stage path#hamstring,
+.meas-body-stage path#adductors,
+.meas-body-stage path#calves{cursor:pointer}
+.meas-body-hint{font-size:12px;color:#b9c0cc;text-align:center}
+.meas-body-legend{display:flex;gap:16px;justify-content:center;font-size:12px;color:#b9c0cc}
+.meas-body-legend span{display:inline-flex;align-items:center;gap:6px}
+.meas-body-legend .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.meas-body-legend .dot.recorded{background:#26394f;border:1.5px solid #80b5ff}
+.meas-body-legend .dot.idle{background:#232832;border:1px solid #3b4454}
+
+.meas-summary{border-top:1px solid #30343d;padding-top:18px;margin-top:6px}
+.meas-summary>.line{margin-bottom:8px}
+.meas-summary-row{width:100%;background:transparent;border-radius:0;border-bottom:1px solid #30343d;min-height:60px;padding:12px 0;justify-content:space-between;text-align:left;gap:10px}
+.meas-summary-row:active{background:#1b1e24}
+.meas-summary-row svg{color:#b9c0cc;flex:none}
+.meas-summary-name{flex:1;min-width:0;font-weight:500;font-size:15px}
+.meas-summary-val{display:grid;justify-items:end;gap:2px;font-variant-numeric:tabular-nums;text-align:right}
+.meas-summary-val strong{font-size:14px;font-weight:600}
+.meas-delta-up{color:#75d6a5;font-size:12px}
+.meas-delta-down{color:#80b5ff;font-size:12px}
+
+.measurements-sheet h2{font-size:22px;margin:10px 0 14px}
+.meas-chart-legend{display:flex;justify-content:flex-end;gap:14px;font-size:12px;color:#b9c0cc;margin-bottom:4px}
+.meas-chart-legend span{display:inline-flex;align-items:center;gap:6px}
+.legend-dot{display:inline-block;width:10px;height:10px;border-radius:50%}
+.legend-dot.right{background:#80b5ff}
+.legend-dot.left{border:2px dashed #75d6a5;background:transparent}
+.meas-chart{width:100%;display:block;margin:6px 0 4px;touch-action:pan-y}
+.meas-chart-empty{min-height:130px;display:grid;place-content:center;justify-items:center;gap:8px;color:#b9c0cc}
+.meas-chart-selected{text-align:center;color:#80b5ff;font-size:12px;margin-bottom:6px}
+.meas-periods{display:flex;gap:4px;justify-content:space-between;margin:8px 0 14px}
+.meas-periods button{flex:1;min-width:0;padding:6px 2px;background:transparent;color:#b9c0cc;border-radius:22px;font-size:12px}
+.meas-periods button[aria-pressed=true]{background:#26394f;color:#a5caff}
+
+.meas-form{display:grid;gap:4px}
+.meas-form label{margin:8px 0}
+.meas-form textarea{width:100%;resize:vertical;border:1px solid #778396;border-radius:8px;background:#24272e;color:#f5f7fa;font:inherit;font-size:16px;padding:10px}
+.meas-field-label{text-align:center}
+.meas-input-row{display:flex;align-items:center;gap:12px;margin:8px 0 14px}
+.meas-input-row .meas-value-input{flex:1;text-align:center;background:transparent;border:0;font-size:clamp(28px,8vw,46px)!important;font-weight:600;padding:4px 0;font-variant-numeric:tabular-nums}
+.meas-step{min-width:44px;background:#26394f;color:#a5caff;border-radius:50%;padding:0}
+.meas-save{margin-top:14px}
+.measurements-sheet .danger{color:#ffb3b3}
+.meas-editing-banner{background:#1b2434;border:1px solid #385073;border-radius:10px;padding:6px 10px;margin-bottom:8px}
+.meas-bilateral-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:4px 0 6px}
+.meas-side-box{background:#15181e;border:1px solid #30343d;border-radius:14px;padding:10px 8px;display:grid;justify-items:center;gap:6px}
+.meas-side-box[data-focused=true]{border-color:#80b5ff;background:#182232}
+.meas-side-title{font-size:12px;color:#b9c0cc;font-weight:500}
+.meas-mini-stepper{display:flex;align-items:center;gap:6px;width:100%}
+.meas-mini-stepper .meas-step{width:38px;min-width:38px;min-height:38px;height:38px}
+.meas-cm-input{flex:1;min-width:0;text-align:center;background:transparent;border:0;font-size:clamp(22px,6vw,30px)!important;font-weight:600;padding:2px 0;font-variant-numeric:tabular-nums}
+.meas-asymmetry{text-align:center;font-size:12px;color:#b9c0cc;margin:2px 0 6px}
+
+.meas-history{margin-top:18px;border-top:1px solid #30343d;padding-top:14px;display:grid;gap:4px}
+.meas-history-row{width:100%;background:transparent;border-radius:0;border-bottom:1px solid #30343d;min-height:54px;padding:10px 0;justify-content:space-between;text-align:left;gap:10px}
+.meas-history-row:active{background:#15181e}
+.meas-history-row span{font-size:13px;color:#b9c0cc}
+.meas-history-row small{display:block;color:#939cad;overflow-wrap:anywhere}
+.meas-history-row strong{font-variant-numeric:tabular-nums;font-size:14px}
+.meas-history-row svg{color:#b9c0cc;flex:none}
+
+.meas-batch-list{display:grid;gap:10px;margin:8px 0}
+.meas-batch-item{background:#15181e;border:1px solid #30343d;border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.meas-batch-item strong{font-size:14px}
+.meas-batch-item label{margin:0}
+.meas-batch-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(max-width:360px){.meas-bilateral-grid,.meas-batch-pair{grid-template-columns:minmax(0,1fr)}}
